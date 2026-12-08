@@ -41,13 +41,6 @@ const USER_ROLE_GROUPS = [
 	{ role: 'inspector_odps',      label: 'Инспекторы ОДПС',    icon: '', color: '#c05621' },
 	{ role: 'logistics_commander', label: 'ВТО',                icon: '', color: '#2b6cb0' },
     { role: 'cadet',               label: 'Курсанты',           icon: '', color: '#4a5560' },
-    
-    
-    
-    
-    
-   
-    
 ];
 
 const USER_GROUPS_STORAGE_KEY = 'admin_user_groups_collapsed';

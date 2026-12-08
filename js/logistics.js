@@ -1,4 +1,4 @@
-﻿// ================================================================
+// ================================================================
 // КЛИЕНТ КОМАНДОВАНИЯ ВТО — база ВУ + подача заявок на сдачу
 // ================================================================
 
@@ -180,13 +180,30 @@ async function showDatabase() {
 // ВКЛАДКИ
 // ================================================================
 function switchLogisticsTab(tab) {
-    document.querySelectorAll('.eis-tab').forEach(t => {
-        t.classList.toggle('active', t.dataset.tab === tab);
+    const selectedTab = tab === 'applications' ? 'applications' : 'db';
+    document.querySelectorAll('#logisticsMainTabs .eis-tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.tab === selectedTab);
     });
     document.querySelectorAll('.eis-tab-content').forEach(c => {
-        c.classList.toggle('active', c.id === 'log-tab-' + tab);
+        c.classList.toggle('active', c.id === 'log-tab-' + selectedTab);
     });
-    if (tab === 'applications') loadMyApplications();
+    if (selectedTab === 'applications') loadMyApplications();
+}
+
+// Внутренние представления раздела заявок — аналогично вкладкам ВАИ.
+function setLogisticsApplicationsView(view) {
+    const selectedView = view === 'archive' ? 'archive' : 'active';
+    document.querySelectorAll('#applicationsViewTabs [data-app-view]').forEach(button => {
+        button.classList.toggle('active', button.dataset.appView === selectedView);
+    });
+
+    const isActive = selectedView === 'active';
+    const form = document.getElementById('newApplicationPanel');
+    const activeList = document.getElementById('activeApplicationsView');
+    const archiveList = document.getElementById('archivedApplicationsView');
+    if (form) form.style.display = isActive ? '' : 'none';
+    if (activeList) activeList.style.display = isActive ? '' : 'none';
+    if (archiveList) archiveList.style.display = isActive ? 'none' : '';
 }
 
 // ================================================================
@@ -340,7 +357,10 @@ function renderTable() {
 async function loadMyApplications() {
     const container = document.getElementById('myAppsList');
     if (!container) return;
-    container.innerHTML = `<div class="eis-loading"><div class="eis-spinner"></div><span>Загрузка...</span></div>`;
+    const loadingHtml = `<div class="eis-loading"><div class="eis-spinner"></div><span>Загрузка...</span></div>`;
+    container.innerHTML = loadingHtml;
+    const archiveContainer = document.getElementById('archivedAppsList');
+    if (archiveContainer) archiveContainer.innerHTML = loadingHtml;
 
     try {
         const { data, error } = await supabaseClient
@@ -350,12 +370,15 @@ async function loadMyApplications() {
         if (error) throw new Error(error.message);
         myApplications = data || [];
         renderMyApplications();
+        renderArchivedApplications();
     } catch (e) {
-        container.innerHTML = `<div class="eis-no-results" style="padding:40px;">
+        const errorHtml = `<div class="eis-no-results" style="padding:40px;">
             <div style="font-size:32px;margin-bottom:12px;">⚠️</div>
             <div style="font-weight:700;">Ошибка загрузки заявок</div>
             <div style="font-size:13px;color:#888;margin-top:6px;">${escapeHtmlLog(e.message)}</div>
         </div>`;
+        container.innerHTML = errorHtml;
+        if (archiveContainer) archiveContainer.innerHTML = errorHtml;
     }
 }
 
@@ -364,9 +387,10 @@ function renderMyApplications() {
     const countEl = document.getElementById('myAppsCount');
     if (!container) return;
 
-    if (countEl) countEl.textContent = `ЗАПИСЕЙ: ${myApplications.length}`;
+    const activeApplications = myApplications.filter(a => !a.is_archived);
+    if (countEl) countEl.textContent = `ЗАПИСЕЙ: ${activeApplications.length}`;
 
-    if (!myApplications.length) {
+    if (!activeApplications.length) {
         container.innerHTML = `<div class="eis-no-results">
             <div style="font-size:32px;margin-bottom:12px;opacity:.5;">📭</div>
             <div style="font-weight:700;">Заявок пока нет</div>
@@ -378,14 +402,14 @@ function renderMyApplications() {
     html += '<th>Дата</th><th>ФИО</th><th>Звание</th><th>Категории</th><th>Подал</th><th>Статус</th><th>Примечание ВАИ</th><th></th>';
     html += '</tr></thead><tbody>';
 
-    myApplications.forEach(a => {
+    activeApplications.forEach(a => {
         const fio = [a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' ') || '—';
         const date = a.created_at ? new Date(a.created_at).toLocaleDateString('ru-RU') : '—';
         const note = a.status_notes
             ? (a.status_notes.length > 40 ? a.status_notes.slice(0, 40) + '…' : a.status_notes)
             : '—';
         const cats = (a.open_categories || '').split(',').filter(Boolean).join(', ') || '—';
-        const canCancel = a.status === 'pending' && a.created_by === window.currentProfile?.id;
+        const canCancel = !a.is_archived && a.status === 'pending' && a.created_by === window.currentProfile?.id;
 
         html += `<tr>
             <td data-label="Дата">${date}</td>
@@ -399,6 +423,45 @@ function renderMyApplications() {
                 <button class="eis-btn eis-btn-sm eis-btn-secondary" data-action="detail" data-id="${a.id}">Детали</button>
                 ${canCancel ? `<button class="eis-btn eis-btn-sm eis-btn-danger" data-action="cancel" data-id="${a.id}">Отменить</button>` : ''}
             </td>
+        </tr>`;
+    });
+    html += '</tbody></table></div>';
+    container.innerHTML = html;
+}
+
+
+function renderArchivedApplications() {
+    const container = document.getElementById('archivedAppsList');
+    const countEl = document.getElementById('archivedAppsCount');
+    if (!container) return;
+
+    const archived = myApplications.filter(a => !!a.is_archived);
+    if (countEl) countEl.textContent = `ЗАПИСЕЙ: ${archived.length}`;
+
+    if (!archived.length) {
+        container.innerHTML = `<div class="eis-no-results">
+            <div style="font-size:32px;margin-bottom:12px;opacity:.5;">📭</div>
+            <div style="font-weight:700;">В архиве пока нет заявок</div>
+        </div>`;
+        return;
+    }
+
+    let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
+    html += '<th>Дата заявки</th><th>ФИО</th><th>Звание</th><th>Категории</th><th>Подал</th><th>Статус</th><th></th>';
+    html += '</tr></thead><tbody>';
+
+    archived.forEach(a => {
+        const fio = [a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' ') || '—';
+        const date = a.created_at ? new Date(a.created_at).toLocaleDateString('ru-RU') : '—';
+        const cats = (a.open_categories || '').split(',').filter(Boolean).join(', ') || '—';
+        html += `<tr>
+            <td data-label="Дата заявки">${date}</td>
+            <td data-label="ФИО"><strong>${escapeHtmlLog(fio)}</strong></td>
+            <td data-label="Звание">${escapeHtmlLog(a.rank || '—')}</td>
+            <td data-label="Категории">${escapeHtmlLog(cats)}</td>
+            <td data-label="Подал">${escapeHtmlLog(a.submitted_by_name || '—')}</td>
+            <td data-label="Статус">${renderAppStatusBadge(a.status)}</td>
+            <td><button class="eis-btn eis-btn-sm eis-btn-secondary" data-action="detail" data-id="${a.id}">Детали</button></td>
         </tr>`;
     });
     html += '</tbody></table></div>';
@@ -425,7 +488,7 @@ async function submitVUApplication() {
             .from('vu_applications')
             .select('id')
             .eq('last_name', lastName).eq('first_name', firstName)
-            .eq('status', 'pending').maybeSingle();
+            .eq('status', 'pending').eq('is_archived', false).maybeSingle();
         if (dup) { showToast(`Заявка на «${lastName} ${firstName}» уже ожидает`, 'warning'); return; }
     } catch (e) { console.warn(e); }
 
@@ -503,6 +566,7 @@ function closeLogAppDetail() {
 async function cancelMyApplication(id) {
     const app = myApplications.find(a => a.id === id);
     if (!app) return;
+    if (app.is_archived) { showToast('Архивную заявку нельзя отменить', 'warning'); return; }
     if (app.created_by !== window.currentProfile?.id) { showToast('Можно отменить только свою заявку', 'warning'); return; }
     if (app.status !== 'pending') { showToast('Отменить можно только заявку в статусе «Ожидает»', 'warning'); return; }
 
@@ -648,6 +712,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    const archivedAppsList = document.getElementById('archivedAppsList');
+    if (archivedAppsList) {
+        archivedAppsList.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-action="detail"]');
+            if (b) openLogAppDetail(b.dataset.id);
+        });
+    }
+
     const modal = document.getElementById('logAppDetailModal');
     if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) closeLogAppDetail(); });
 
@@ -673,6 +745,7 @@ window.setStatusFilter = setStatusFilter;
 window.openPhotoFromBtn = openPhotoFromBtn;
 window.closePhoto = closePhoto;
 window.switchLogisticsTab = switchLogisticsTab;
+window.setLogisticsApplicationsView = setLogisticsApplicationsView;
 window.loadMyApplications = loadMyApplications;
 window.submitVUApplication = submitVUApplication;
 window.openLogAppDetail = openLogAppDetail;

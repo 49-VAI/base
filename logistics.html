@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
@@ -78,7 +78,7 @@
                         <h1 class="eis-page-title">База военных удостоверений</h1>
                     </div>
 
-                    <div class="eis-tabs">
+                    <div class="eis-tabs" id="logisticsMainTabs">
                         <button class="eis-tab active" data-tab="db" onclick="switchLogisticsTab('db')">База ВУ</button>
                         <button class="eis-tab" data-tab="applications" onclick="switchLogisticsTab('applications')">Заявки на ВУ</button>
                     </div>
@@ -154,7 +154,7 @@
                     <div id="log-tab-applications" class="eis-tab-content">
 
                         <!-- Форма -->
-                        <div class="eis-panel">
+                        <div class="eis-panel" id="newApplicationPanel">
                             <div class="eis-panel-header"><span class="eis-panel-title">Новая заявка на сдачу ВУ</span></div>
                             <div class="eis-panel-body">
                                 <form id="vuAppForm" onsubmit="event.preventDefault(); submitVUApplication();">
@@ -233,17 +233,40 @@
                             </div>
                         </div>
 
-                        <!-- Список -->
-                        <div class="eis-panel">
-                            <div class="eis-panel-header">
-                                <span class="eis-panel-title">Мои заявки</span>
-                                <div class="eis-panel-header-right">
-                                    <button class="eis-btn eis-btn-sm eis-btn-secondary" onclick="loadMyApplications()">Обновить</button>
-                                    <span class="eis-badge" id="myAppsCount">ЗАПИСЕЙ: 0</span>
+                        <!-- Переключение между активными заявками и архивом, как в интерфейсе ВАИ -->
+                        <div class="eis-tabs eis-applications-tabs" id="applicationsViewTabs" style="margin-bottom:16px;">
+                            <button class="eis-tab active" type="button" data-app-view="active" onclick="setLogisticsApplicationsView('active')">Активные заявки</button>
+                            <button class="eis-tab" type="button" data-app-view="archive" onclick="setLogisticsApplicationsView('archive')">Архив</button>
+                        </div>
+
+                        <div id="activeApplicationsView">
+                            <div class="eis-panel">
+                                <div class="eis-panel-header">
+                                    <span class="eis-panel-title">Активные заявки</span>
+                                    <div class="eis-panel-header-right">
+                                        <button class="eis-btn eis-btn-sm eis-btn-secondary" onclick="loadMyApplications()">Обновить</button>
+                                        <span class="eis-badge" id="myAppsCount">ЗАПИСЕЙ: 0</span>
+                                    </div>
+                                </div>
+                                <div class="eis-panel-body" id="myAppsList" style="padding:0;">
+                                    <div class="eis-loading"><div class="eis-spinner"></div><span>Загрузка...</span></div>
                                 </div>
                             </div>
-                            <div class="eis-panel-body" id="myAppsList" style="padding:0;">
-                                <div class="eis-loading"><div class="eis-spinner"></div><span>Загрузка...</span></div>
+                        </div>
+
+                        <!-- Архив ВТО доступен только для просмотра -->
+                        <div id="archivedApplicationsView" style="display:none;">
+                            <div class="eis-panel">
+                                <div class="eis-panel-header">
+                                    <span class="eis-panel-title">Архив заявок на ВУ</span>
+                                    <div class="eis-panel-header-right">
+                                        <button class="eis-btn eis-btn-sm eis-btn-secondary" onclick="loadMyApplications()">Обновить</button>
+                                        <span class="eis-badge" id="archivedAppsCount">ЗАПИСЕЙ: 0</span>
+                                    </div>
+                                </div>
+                                <div class="eis-panel-body" id="archivedAppsList" style="padding:0;">
+                                    <div class="eis-loading"><div class="eis-spinner"></div><span>Загрузка...</span></div>
+                                </div>
                             </div>
                         </div>
                     </div>

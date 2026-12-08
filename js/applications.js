@@ -14,6 +14,7 @@ const APP_STATUS_LABELS = {
 let applicationsCache = [];
 let applicationsFiltered = [];
 let currentApplication = null;
+let currentApplicationsView = 'active';
 
 function escapeHtmlApp(str) {
     if (str === null || str === undefined) return '';
@@ -33,6 +34,11 @@ function canChangeApplicationStatus() {
 
 function canDeleteApplication() {
     return ['chief_odps', 'chief_reo', 'chief_cuipp', 'chief_vai'].includes(window.currentProfile?.role);
+}
+
+// Архив заявок доступен инспектору РЭО и руководству РЭО/ВАИ.
+function canArchiveApplication() {
+    return ['inspector_reo', 'chief_reo', 'chief_vai'].includes(window.currentProfile?.role);
 }
 
 function shortNameApp(fullName) {
@@ -86,15 +92,28 @@ async function loadApplications() {
 
 function updateAppStats() {
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    set('appStatTotal', applicationsCache.length);
-    set('appStatPending', applicationsCache.filter(a => a.status === 'pending').length);
-    set('appStatConducted', applicationsCache.filter(a => a.status === 'conducted').length);
-    set('appStatPassed', applicationsCache.filter(a => a.status === 'passed').length);
-    set('appStatFailed', applicationsCache.filter(a => a.status === 'failed').length);
+    const active = applicationsCache.filter(a => !a.is_archived);
+    set('appStatTotal', active.length);
+    set('appStatPending', active.filter(a => a.status === 'pending').length);
+    set('appStatConducted', active.filter(a => a.status === 'conducted').length);
+    set('appStatPassed', active.filter(a => a.status === 'passed').length);
+    set('appStatFailed', active.filter(a => a.status === 'failed').length);
+}
+
+// ---------- ПРЕДСТАВЛЕНИЯ: АКТИВНЫЕ / АРХИВ ----------
+function setApplicationsView(view) {
+    currentApplicationsView = view === 'archive' ? 'archive' : 'active';
+    document.querySelectorAll('[data-app-view]').forEach(button => {
+        button.classList.toggle('active', button.dataset.appView === currentApplicationsView);
+    });
+    const title = document.getElementById('applicationsPanelTitle');
+    if (title) title.textContent = currentApplicationsView === 'archive' ? 'Архив заявок' : 'Активные заявки';
+    applyAppFilters();
 }
 
 // ---------- ФИЛЬТРЫ ----------
 function filterAppsByStatus(status) {
+    if (currentApplicationsView !== 'active') setApplicationsView('active');
     const el = document.getElementById('appFilterStatus');
     if (el) el.value = status;
     applyAppFilters();
@@ -107,6 +126,7 @@ function applyAppFilters() {
     const to = document.getElementById('appFilterDateTo')?.value || '';
 
     applicationsFiltered = applicationsCache.filter(a => {
+        if (Boolean(a.is_archived) !== (currentApplicationsView === 'archive')) return false;
         if (status && a.status !== status) return false;
         if (q) {
             const fio = [a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' ');
@@ -122,10 +142,10 @@ function applyAppFilters() {
 }
 
 function resetAppFilters() {
-    document.getElementById('appSearchQuery').value = '';
-    document.getElementById('appFilterStatus').value = '';
-    document.getElementById('appFilterDateFrom').value = '';
-    document.getElementById('appFilterDateTo').value = '';
+    ['appSearchQuery', 'appFilterStatus', 'appFilterDateFrom', 'appFilterDateTo'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
     applyAppFilters();
 }
 
@@ -135,25 +155,28 @@ function renderApplicationsTable() {
     const countEl = document.getElementById('appResultsCount');
     if (!container) return;
 
+    const archiveView = currentApplicationsView === 'archive';
     if (countEl) countEl.textContent = `ЗАПИСЕЙ: ${applicationsFiltered.length}`;
 
     if (!applicationsFiltered.length) {
         container.innerHTML = `<div class="eis-no-results">
             <div style="font-size:32px;margin-bottom:12px;opacity:.5;">📭</div>
-            <div style="font-weight:700;">Заявок не найдено</div>
+            <div style="font-weight:700;">${archiveView ? 'В архиве пока нет заявок' : 'Заявок не найдено'}</div>
         </div>`;
         return;
     }
 
     let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
-    html += '<th>Дата</th><th>ФИО</th><th>Звание</th><th>Категории</th><th>Подразделение</th><th>Статус</th><th>Изменил</th><th></th>';
-    html += '</tr></thead><tbody>';
+    html += '<th>Дата</th><th>ФИО</th><th>Звание</th><th>Категории</th><th>Подразделение</th><th>Статус</th>';
+    if (archiveView) html += '<th>Дата архива</th><th>Поместил в архив</th>';
+    else html += '<th>Изменил</th>';
+    html += '<th></th></tr></thead><tbody>';
 
     applicationsFiltered.forEach(a => {
         const fio = [a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' ') || '—';
         const date = a.created_at ? new Date(a.created_at).toLocaleDateString('ru-RU') : '—';
+        const archivedDate = a.archived_at ? formatDateTimeApp(a.archived_at) : '—';
         const cats = (a.open_categories || '').split(',').filter(Boolean).join(', ') || '—';
-
         html += `<tr>
             <td data-label="Дата">${date}</td>
             <td data-label="ФИО"><strong>${escapeHtmlApp(fio)}</strong></td>
@@ -161,7 +184,9 @@ function renderApplicationsTable() {
             <td data-label="Категории">${escapeHtmlApp(cats)}</td>
             <td data-label="Подразделение">${escapeHtmlApp(a.unit || '—')}</td>
             <td data-label="Статус">${renderAppStatusBadge(a.status)}</td>
-            <td data-label="Изменил">${escapeHtmlApp(a.status_changed_by_name || '—')}</td>
+            ${archiveView
+                ? `<td data-label="Дата архива">${escapeHtmlApp(archivedDate)}</td><td data-label="Поместил в архив">${escapeHtmlApp(a.archived_by_name || '—')}</td>`
+                : `<td data-label="Изменил">${escapeHtmlApp(a.status_changed_by_name || '—')}</td>`}
             <td><button class="eis-btn eis-btn-sm eis-btn-secondary" onclick="openAppDetail('${a.id}')">Открыть</button></td>
         </tr>`;
     });
@@ -193,7 +218,10 @@ function openAppDetail(id) {
         ['Комментарий ВТО', app.notes || '—'],
         ['Примечание ВАИ', app.status_notes || '—'],
         ['Кто изменил статус', app.status_changed_by_name || '—'],
-        ['Статус изменён', app.status_changed_at ? formatDateTimeApp(app.status_changed_at) : '—']
+        ['Статус изменён', app.status_changed_at ? formatDateTimeApp(app.status_changed_at) : '—'],
+        ['Состояние архива', app.is_archived ? 'В архиве' : 'Активная заявка'],
+        ['Дата помещения в архив', app.archived_at ? formatDateTimeApp(app.archived_at) : '—'],
+        ['Поместил в архив', app.archived_by_name || '—']
     ];
 
     document.getElementById('appDetailFields').innerHTML = fields.map(([l, v]) => `
@@ -206,8 +234,10 @@ function openAppDetail(id) {
     document.getElementById('appStatusNotes').value = app.status_notes || '';
 
     const actions = document.getElementById('appDetailActions');
-    actions.style.display = canChangeApplicationStatus() ? '' : 'none';
+    actions.style.display = canChangeApplicationStatus() && !app.is_archived ? '' : 'none';
     document.getElementById('appDeleteBtn').style.display = canDeleteApplication() ? '' : 'none';
+    document.getElementById('appArchiveBtn').style.display = canArchiveApplication() && !app.is_archived ? '' : 'none';
+    document.getElementById('appRestoreBtn').style.display = canArchiveApplication() && !!app.is_archived ? '' : 'none';
 
     document.getElementById('appDetailModal').style.display = 'flex';
 }
@@ -221,6 +251,7 @@ function closeAppDetail() {
 async function setApplicationStatus(status) {
     if (!currentApplication) return;
     if (!canChangeApplicationStatus()) { showToast('Нет прав', 'warning'); return; }
+    if (currentApplication.is_archived) { showToast('Сначала достаньте заявку из архива', 'warning'); return; }
 
     const label = APP_STATUS_LABELS[status]?.text || status;
     const notes = document.getElementById('appStatusNotes').value.trim();
@@ -258,6 +289,73 @@ async function setApplicationStatus(status) {
     showToast(`Статус изменён на «${label}»`, 'success');
     closeAppDetail();
     await loadApplications();
+}
+
+// ---------- АРХИВ / ВОЗВРАТ ИЗ АРХИВА ----------
+async function changeApplicationArchiveState(archive) {
+    if (!currentApplication) return;
+    if (!canArchiveApplication()) { showToast('Нет прав на управление архивом', 'warning'); return; }
+    if (!!currentApplication.is_archived === archive) return;
+
+    const fio = [currentApplication.last_name, currentApplication.first_name, currentApplication.middle_name]
+        .filter(Boolean).join(' ') || 'заявку';
+    const ok = await showConfirm({
+        title: archive ? 'Перемещение в архив' : 'Возврат из архива',
+        message: archive ? `Переместить заявку ${fio} в архив?` : `Достать заявку ${fio} из архива?`,
+        confirmText: archive ? 'В архив' : 'Достать',
+        type: 'default'
+    });
+    if (!ok) return;
+
+    const now = new Date().toISOString();
+    const payload = archive ? {
+        is_archived: true,
+        archived_at: now,
+        archived_by: window.currentUser?.id || window.currentProfile?.id || null,
+        archived_by_name: displayCurrentUserApp(),
+        updated_at: now
+    } : {
+        is_archived: false,
+        archived_at: null,
+        archived_by: null,
+        archived_by_name: null,
+        updated_at: now
+    };
+
+    const { error } = await supabaseClient
+        .from('vu_applications')
+        .update(payload)
+        .eq('id', currentApplication.id)
+        .select('id')
+        .single();
+
+    if (error) {
+        showToast('Не удалось изменить архив: ' + error.message, 'error');
+        return;
+    }
+
+    if (typeof logAction === 'function') {
+        await logAction(archive ? 'vu_application_archive' : 'vu_application_restore', 'vu_applications', currentApplication.id, {
+            kind: 'update',
+            summary: `${archive ? 'Поместил в архив' : 'Достал из архива'} заявку ${fio}`,
+            changes: [{ field: 'is_archived', from: !archive, to: archive }],
+            changed_count: 1
+        });
+    }
+
+    showToast(archive ? 'Заявка помещена в архив' : 'Заявка возвращена из архива', 'success');
+    currentApplicationsView = archive ? 'archive' : 'active';
+    closeAppDetail();
+    await loadApplications();
+    setApplicationsView(currentApplicationsView);
+}
+
+async function archiveApplication() {
+    await changeApplicationArchiveState(true);
+}
+
+async function restoreApplication() {
+    await changeApplicationArchiveState(false);
 }
 
 // ---------- УДАЛЕНИЕ ----------
@@ -311,7 +409,10 @@ window.loadApplications = loadApplications;
 window.applyAppFilters = applyAppFilters;
 window.resetAppFilters = resetAppFilters;
 window.filterAppsByStatus = filterAppsByStatus;
+window.setApplicationsView = setApplicationsView;
 window.openAppDetail = openAppDetail;
 window.closeAppDetail = closeAppDetail;
 window.setApplicationStatus = setApplicationStatus;
+window.archiveApplication = archiveApplication;
+window.restoreApplication = restoreApplication;
 window.deleteApplication = deleteApplication;

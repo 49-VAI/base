@@ -82,9 +82,14 @@
                     </div>
                 </div>
 
+                <div class="eis-tabs eis-applications-tabs" style="margin-bottom:16px;">
+                    <button class="eis-tab active" data-app-view="active" onclick="setApplicationsView('active')">Активные заявки</button>
+                    <button class="eis-tab" data-app-view="archive" onclick="setApplicationsView('archive')">Архив</button>
+                </div>
+
                 <div class="eis-panel">
                     <div class="eis-panel-header">
-                        <span class="eis-panel-title">Заявки</span>
+                        <span class="eis-panel-title" id="applicationsPanelTitle">Активные заявки</span>
                         <div class="eis-panel-header-right">
                             <button class="eis-btn eis-btn-sm eis-btn-secondary" onclick="loadApplications()">Обновить</button>
                             <span class="eis-badge" id="appResultsCount">ЗАПИСЕЙ: 0</span>
@@ -151,7 +156,11 @@
                 </div>
             </div>
             <div class="eis-modal-form-footer eis-modal-form-footer-split">
-                <button type="button" class="eis-btn eis-btn-danger" id="appDeleteBtn" onclick="deleteApplication()">Удалить</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="eis-btn eis-btn-neutral" id="appArchiveBtn" onclick="archiveApplication()" style="display:none;">В архив</button>
+                    <button type="button" class="eis-btn eis-btn-success" id="appRestoreBtn" onclick="restoreApplication()" style="display:none;">Достать из архива</button>
+                    <button type="button" class="eis-btn eis-btn-danger" id="appDeleteBtn" onclick="deleteApplication()">Удалить</button>
+                </div>
                 <div class="eis-modal-form-footer-right">
                     <button type="button" class="eis-btn eis-btn-secondary" onclick="closeAppDetail()">Закрыть</button>
                 </div>

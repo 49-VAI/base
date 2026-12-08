@@ -62,6 +62,8 @@ function renderApplicationPickerList() {
     const q = (document.getElementById('appPickerSearch')?.value || '').toLowerCase().trim();
 
     const filtered = applicationPickerCache.filter(a => {
+        // Архивные заявки остаются доступными для просмотра в архиве, но не подставляются при создании ВУ.
+        if (a.is_archived) return false;
         if (status && a.status !== status) return false;
         if (q) {
             const fio = [a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' ');
