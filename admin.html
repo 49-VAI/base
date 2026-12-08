@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
@@ -36,17 +36,21 @@
                 </div>
 
                 <div class="eis-panel">
-                    <div class="eis-panel-header">
-                        <span class="eis-panel-title">Пользователи</span>
-                        <div class="eis-panel-actions">
-                            <button type="button" class="eis-btn eis-btn-primary eis-btn-sm" onclick="openCreateUserModal()">+ Создать пользователя</button>
-                            <button type="button" class="eis-btn eis-btn-secondary eis-btn-sm" onclick="loadUsers()">Обновить</button>
-                        </div>
-                    </div>
-                    <div class="eis-panel-body">
-                        <div id="usersContainer"><div class="eis-loading"><div class="eis-spinner"></div><span>Загрузка...</span></div></div>
-                    </div>
-                </div>
+					<div class="eis-panel-header">
+						<span class="eis-panel-title">Пользователи</span>
+						<div class="eis-panel-actions">
+							<button type="button" class="eis-btn eis-btn-secondary eis-btn-sm" onclick="toggleAllUserGroups(true)">Развернуть все</button>
+							<button type="button" class="eis-btn eis-btn-secondary eis-btn-sm" onclick="toggleAllUserGroups(false)">Свернуть все</button>
+							<button type="button" class="eis-btn eis-btn-primary eis-btn-sm" onclick="openCreateUserModal()">+ Создать пользователя</button>
+							<button type="button" class="eis-btn eis-btn-secondary eis-btn-sm" onclick="loadUsers()">Обновить</button>
+						</div>
+					</div>
+					<div class="eis-panel-body">
+						<div id="usersContainer">
+							<div class="eis-loading"><div class="eis-spinner"></div><span>Загрузка...</span></div>
+						</div>
+					</div>
+				</div>
 
                 <div class="eis-panel">
                     <div class="eis-panel-header">

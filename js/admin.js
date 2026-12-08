@@ -27,8 +27,63 @@ async function loadStats() {
 }
 
 // ================================================================
-// ПОЛЬЗОВАТЕЛИ (без изменений)
+// ПОЛЬЗОВАТЕЛИ — ГРУППИРОВКА ПО РОЛЯМ
 // ================================================================
+
+// Порядок и подписи групп. Роли, которых нет в этом списке,
+// попадут в группу «Прочие» в конце.
+const USER_ROLE_GROUPS = [
+	{ role: 'chief_vai',           label: 'Начальник ВАИ',      icon: '', color: '#822727' },
+	 { role: 'chief_cuipp',         label: 'Начальник ЦУиПП',    icon: '', color: '#6b46c1' },
+	{ role: 'chief_reo',           label: 'Начальник РЭО',      icon: '', color: '#276749' },
+	{ role: 'chief_odps',          label: 'Начальник ОДПС',     icon: '', color: '#9c4221' },
+	{ role: 'inspector_reo',       label: 'Инспекторы РЭО',     icon: '', color: '#2f855a' },
+	{ role: 'inspector_odps',      label: 'Инспекторы ОДПС',    icon: '', color: '#c05621' },
+	{ role: 'logistics_commander', label: 'ВТО',                icon: '', color: '#2b6cb0' },
+    { role: 'cadet',               label: 'Курсанты',           icon: '', color: '#4a5560' },
+    
+    
+    
+    
+    
+   
+    
+];
+
+const USER_GROUPS_STORAGE_KEY = 'admin_user_groups_collapsed';
+
+function getCollapsedState() {
+    try { return JSON.parse(localStorage.getItem(USER_GROUPS_STORAGE_KEY) || '{}'); }
+    catch (e) { return {}; }
+}
+function saveCollapsedState(state) {
+    try { localStorage.setItem(USER_GROUPS_STORAGE_KEY, JSON.stringify(state)); }
+    catch (e) { /* ignore */ }
+}
+
+function toggleUserGroup(role, forceState) {
+    const state = getCollapsedState();
+    const next = (typeof forceState === 'boolean') ? forceState : !state[role];
+    state[role] = next;
+    saveCollapsedState(state);
+    const el = document.getElementById('userGroup_' + role);
+    if (el) el.classList.toggle('eis-user-group-collapsed', next);
+}
+
+function toggleAllUserGroups(expand) {
+    const collapsed = !expand;
+    const state = {};
+    document.querySelectorAll('.eis-user-group').forEach(el => {
+        const role = el.dataset.role;
+        if (role) state[role] = collapsed;
+        el.classList.toggle('eis-user-group-collapsed', collapsed);
+    });
+    saveCollapsedState(state);
+}
+
+function expandAllUserGroups()  { toggleAllUserGroups(true); }
+function collapseAllUserGroups() { toggleAllUserGroups(false); }
+
 async function loadUsers() {
     const container = document.getElementById('usersContainer');
     if (!container) return;
@@ -48,14 +103,69 @@ async function loadUsers() {
 function renderUsers() {
     const container = document.getElementById('usersContainer');
     if (!container) return;
-    if (allUsers.length === 0) { container.innerHTML = '<div class="eis-no-results">Пользователей нет</div>'; return; }
 
+    if (allUsers.length === 0) {
+        container.innerHTML = '<div class="eis-no-results">Пользователей нет</div>';
+        return;
+    }
+
+    // Группируем
+    const byRole = {};
+    allUsers.forEach(u => {
+        const r = u.role || '__other__';
+        (byRole[r] = byRole[r] || []).push(u);
+    });
+
+    // Собираем группы в нужном порядке + «Прочие»
+    const groups = [];
+    USER_ROLE_GROUPS.forEach(g => {
+        if (byRole[g.role] && byRole[g.role].length) {
+            groups.push({ ...g, users: byRole[g.role] });
+        }
+    });
+    const knownRoles = new Set(USER_ROLE_GROUPS.map(g => g.role));
+    const otherUsers = allUsers.filter(u => !knownRoles.has(u.role));
+    if (otherUsers.length) {
+        groups.push({
+            role: '__other__', label: 'Прочие', icon: '👥',
+            color: '#718096', users: otherUsers
+        });
+    }
+
+    const collapsed = getCollapsedState();
+
+    let html = '';
+    groups.forEach(g => {
+        const isCollapsed = !!collapsed[g.role];
+        html += `
+            <div class="eis-user-group ${isCollapsed ? 'eis-user-group-collapsed' : ''}"
+                 id="userGroup_${g.role}"
+                 data-role="${g.role}"
+                 style="--group-color:${g.color};">
+                <div class="eis-user-group-header" onclick="toggleUserGroup('${g.role}')">
+                    <div class="eis-user-group-title">
+                        <span class="eis-user-group-icon">${g.icon}</span>
+                        <span class="eis-user-group-label">${escapeHtml(g.label)}</span>
+                        <span class="eis-user-group-count">${g.users.length}</span>
+                    </div>
+                    <span class="eis-user-group-chevron">▾</span>
+                </div>
+                <div class="eis-user-group-body">
+                    ${renderUsersTable(g.users)}
+                </div>
+            </div>`;
+    });
+
+    container.innerHTML = html;
+}
+
+function renderUsersTable(users) {
     let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
     html += '<th>Логин</th><th>ФИО</th><th>Звание</th><th>Должность</th><th>Роль</th><th>Создан</th><th>Действия</th>';
     html += '</tr></thead><tbody>';
 
-    allUsers.forEach(u => {
-        const roleLabel = ROLE_LABELS[u.role] || u.role;
+    users.forEach(u => {
+        const roleLabel = (typeof ROLE_LABELS !== 'undefined' && ROLE_LABELS[u.role]) || u.role;
         const roleClass = u.role === 'chief_vai' ? 'eis-role-chief' : 'eis-role-other';
         const created = u.created_at ? new Date(u.created_at).toLocaleDateString('ru-RU') : '—';
 
@@ -66,7 +176,7 @@ function renderUsers() {
             <td>${escapeHtml(u.position || '—')}</td>
             <td><span class="eis-role-badge ${roleClass}">${escapeHtml(roleLabel)}</span></td>
             <td>${created}</td>
-                        <td class="eis-admin-actions">
+            <td class="eis-admin-actions">
                 <button class="eis-btn eis-btn-sm eis-btn-secondary"
                         data-action="edit-user" data-id="${u.id}">Изменить</button>
                 <button class="eis-btn eis-btn-sm eis-btn-secondary"
@@ -76,8 +186,9 @@ function renderUsers() {
             </td>
         </tr>`;
     });
+
     html += '</tbody></table></div>';
-    container.innerHTML = html;
+    return html;
 }
 
 // ================================================================
@@ -160,8 +271,6 @@ async function saveEditUser() {
 
     const { data: after } = await supabaseClient.from('profiles').select('*').eq('id', id).single();
 
-    // Если логин изменился, но поле username в snapshot не поменялось (т.к. RPC),
-    // вручную добавим в extra
     await logUpdate('admin_user_update', 'profiles', id, before, after, {
         target_user: fullName || username,
         login_changed: username !== oldUsername
@@ -230,7 +339,7 @@ async function submitCreateUser() {
     }
 
     await logCreate('admin_user_create', 'profiles', data?.user_id, snapshot,
-        `Создал пользователя «${username}» (${fullName}, ${ROLE_LABELS[role] || role})`);
+        `Создал пользователя «${username}» (${fullName}, ${(typeof ROLE_LABELS !== 'undefined' && ROLE_LABELS[role]) || role})`);
 
     closeCreateUserModal();
     await loadUsers();
@@ -488,7 +597,6 @@ function openAuditDetailModal(index) {
         })
         : '—';
 
-    // Контекст
     document.getElementById('adFields').innerHTML = `
         <div class="eis-audit-detail-row">
             <div class="eis-audit-detail-label">Что сделал</div>
@@ -504,7 +612,6 @@ function openAuditDetailModal(index) {
         </div>
     `;
 
-    // Изменения — таблица «было → стало» на русском
     const changesSection = document.getElementById('adChangesSection');
     if (d.changes && Array.isArray(d.changes) && d.changes.length > 0) {
         document.getElementById('adChangesTitle').textContent = 'Что изменилось';
@@ -515,7 +622,6 @@ function openAuditDetailModal(index) {
         changesSection.style.display = 'none';
     }
 
-    // Снимок созданной записи
     const createdSection = document.getElementById('adCreatedSection');
     if (d.snapshot && d.kind === 'create') {
         document.getElementById('adCreated').innerHTML = buildSnapshotTable(d.snapshot);
@@ -524,7 +630,6 @@ function openAuditDetailModal(index) {
         createdSection.style.display = 'none';
     }
 
-    // Снимок удалённой записи
     const deletedSection = document.getElementById('adDeletedSection');
     if (d.snapshot && d.kind === 'delete') {
         document.getElementById('adDeleted').innerHTML = buildSnapshotTable(d.snapshot);
@@ -533,7 +638,6 @@ function openAuditDetailModal(index) {
         deletedSection.style.display = 'none';
     }
 
-    // Сырой JSON — скрыт по умолчанию
     document.getElementById('adDetails').innerHTML =
         `<pre>${escapeHtml(JSON.stringify(row.details || {}, null, 2))}</pre>`;
     document.getElementById('adDetails').style.display = 'none';
@@ -661,3 +765,9 @@ window.deleteUserFromModal = deleteUserFromModal;
 window.openAuditDetailModal = openAuditDetailModal;
 window.closeAuditDetailModal = closeAuditDetailModal;
 window.toggleRawAuditJson = toggleRawAuditJson;
+
+// Группировка пользователей
+window.toggleUserGroup = toggleUserGroup;
+window.toggleAllUserGroups = toggleAllUserGroups;
+window.expandAllUserGroups = expandAllUserGroups;
+window.collapseAllUserGroups = collapseAllUserGroups;

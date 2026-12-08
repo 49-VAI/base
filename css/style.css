@@ -5643,3 +5643,155 @@ textarea {
     gap: 12px;
     margin-left: auto;
 }
+
+/* ===== Группы пользователей в админ-панели ===== */
+.eis-user-group {
+    border: 1px solid var(--eis-border, #dfe3e8);
+    border-radius: var(--eis-radius-sm, 6px);
+    margin-bottom: 12px;
+    overflow: hidden;
+    background: #fff;
+}
+
+.eis-user-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    cursor: pointer;
+    background: #f7f9fb;
+    border-left: 4px solid var(--group-color, #4a5560);
+    user-select: none;
+    transition: background .15s;
+}
+
+.eis-user-group-header:hover {
+    background: #eef2f6;
+}
+
+.eis-user-group-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    color: #2d3748;
+    font-size: 14px;
+}
+
+.eis-user-group-icon {
+    font-size: 16px;
+}
+
+.eis-user-group-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 10px;
+    background: var(--group-color, #4a5560);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.eis-user-group-chevron {
+    font-size: 12px;
+    color: #718096;
+    transition: transform .2s;
+}
+
+.eis-user-group-collapsed .eis-user-group-chevron {
+    transform: rotate(-90deg);
+}
+
+.eis-user-group-body {
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.eis-user-group-collapsed .eis-user-group-body {
+    display: none;
+}
+
+/* Карточка пользователя */
+.eis-user-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 1px solid #edf1f5;
+    border-radius: 5px;
+    background: #fcfdfe;
+    transition: background .15s, border-color .15s;
+}
+
+.eis-user-card:hover {
+    background: #f5f8fb;
+    border-color: #d9e2ec;
+}
+
+.eis-user-card-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.eis-user-card-name {
+    font-weight: 600;
+    color: #1a202c;
+    font-size: 14px;
+    margin-bottom: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.eis-user-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+}
+
+.eis-user-chip {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 10px;
+    background: #e2e8f0;
+    color: #4a5568;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.eis-user-chip-muted {
+    background: transparent;
+    color: #718096;
+    border: 1px solid #e2e8f0;
+}
+
+.eis-user-chip-login {
+    background: #ebf4ff;
+    color: #2b6cb0;
+    font-family: monospace;
+}
+
+.eis-user-card-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+/* Мобильная адаптация */
+@media (max-width: 600px) {
+    .eis-user-card {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .eis-user-card-actions {
+        justify-content: flex-end;
+    }
+}
