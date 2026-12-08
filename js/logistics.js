@@ -399,7 +399,7 @@ function renderMyApplications() {
     }
 
     let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
-    html += '<th>Дата</th><th>ФИО</th><th>Звание</th><th>Категории</th><th>Подал</th><th>Статус</th><th>Примечание ВАИ</th><th></th>';
+    html += '<th>Дата заявки</th><th>ФИО</th><th>Дата рождения</th><th>Звание</th><th>Категории</th><th>Подал</th><th>Статус</th><th>Примечание ВАИ</th><th></th>';
     html += '</tr></thead><tbody>';
 
     activeApplications.forEach(a => {
@@ -414,6 +414,7 @@ function renderMyApplications() {
         html += `<tr>
             <td data-label="Дата">${date}</td>
             <td data-label="ФИО"><strong>${escapeHtmlLog(fio)}</strong></td>
+            <td data-label="Дата рождения">${a.birth_date ? formatDateLog(a.birth_date) : '—'}</td>
             <td data-label="Звание">${escapeHtmlLog(a.rank || '—')}</td>
             <td data-label="Категории">${escapeHtmlLog(cats)}</td>
             <td data-label="Подал">${escapeHtmlLog(a.submitted_by_name || '—')}</td>
@@ -447,7 +448,7 @@ function renderArchivedApplications() {
     }
 
     let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
-    html += '<th>Дата заявки</th><th>ФИО</th><th>Звание</th><th>Категории</th><th>Подал</th><th>Статус</th><th></th>';
+    html += '<th>Дата заявки</th><th>ФИО</th><th>Дата рождения</th><th>Звание</th><th>Категории</th><th>Подал</th><th>Статус</th><th></th>';
     html += '</tr></thead><tbody>';
 
     archived.forEach(a => {
@@ -457,6 +458,7 @@ function renderArchivedApplications() {
         html += `<tr>
             <td data-label="Дата заявки">${date}</td>
             <td data-label="ФИО"><strong>${escapeHtmlLog(fio)}</strong></td>
+            <td data-label="Дата рождения">${a.birth_date ? formatDateLog(a.birth_date) : '—'}</td>
             <td data-label="Звание">${escapeHtmlLog(a.rank || '—')}</td>
             <td data-label="Категории">${escapeHtmlLog(cats)}</td>
             <td data-label="Подал">${escapeHtmlLog(a.submitted_by_name || '—')}</td>
@@ -478,6 +480,8 @@ async function submitVUApplication() {
     const firstName = val('vaFirstName');
     if (!lastName) { showToast('Укажите фамилию', 'warning'); return; }
     if (!firstName) { showToast('Укажите имя', 'warning'); return; }
+    const birthDate = val('vaBirthDate');
+    if (!birthDate) { showToast('Укажите дату рождения', 'warning'); return; }
 
     const cats = getSelectedCategories();
     if (!cats.length) { showToast('Выберите хотя бы одну категорию', 'warning'); return; }
@@ -495,6 +499,7 @@ async function submitVUApplication() {
     const payload = {
         last_name: lastName,
         first_name: firstName,
+        birth_date: birthDate,
         middle_name: val('vaMiddleName') || null,
         rank: val('vaRank') || null,
         open_categories: cats.join(','),
@@ -535,6 +540,7 @@ function openLogAppDetail(id) {
     const cats = (app.open_categories || '').split(',').filter(Boolean).join(', ') || '—';
     const fields = [
         ['ФИО', fio],
+        ['Дата рождения', app.birth_date ? formatDateLog(app.birth_date) : '—'],
         ['Звание', app.rank || '—'],
         ['Открытые категории', cats],
         ['Серия и номер ВУ', app.vu_number || '—'],  

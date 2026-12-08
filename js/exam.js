@@ -271,6 +271,12 @@ function getTotalPoints() {
     return total;
 }
 
+// Время экзамена храним и выводим с точностью до минуты.
+function normalizeExamTime(value) {
+    const match = String(value || '').trim().match(/^(\d{1,2}):(\d{2})/);
+    return match ? `${match[1].padStart(2, '0')}:${match[2]}` : '';
+}
+
 // ========== ГЕНЕРАЦИЯ ЭКЗАМЕНАЦИОННЫХ БЛАНКОВ ==========
 async function generateExam() {
     const canvas1 = document.getElementById('examCanvas1');
@@ -286,9 +292,9 @@ async function generateExam() {
     // Преобразуем ISO-даты в ДД.ММ.ГГГГ для отрисовки
     const examDate = isoDateToDisplay(examDateRaw);
     const birthDate = isoDateToDisplay(birthDateRaw);
-    const examTime = examTimeRaw || '';
+    const examTime = normalizeExamTime(examTimeRaw);
 
-    const category = document.getElementById('examCategory').value.trim() || 'C';
+    const category = document.getElementById('examCategory').value.trim();
     const transmission = document.getElementById('examTransmission').value.trim() || 'Механика';
     const lastName = document.getElementById('examLastName').value.trim();
     const firstName = document.getElementById('examFirstName').value.trim();
@@ -714,15 +720,38 @@ function saveExamBoth() {
     }, 1000);
 }
 
-// ========== ПОДПИСКА НА ИЗМЕНЕНИЯ ==========
-document.addEventListener('DOMContentLoaded', function () {
+// ========== ИНИЦИАЛИЗАЦИЯ СТРАНИЦЫ ЭКЗАМЕНА ==========
+document.addEventListener('DOMContentLoaded', async function () {
     // Работаем только на странице exam.html
     if (!document.getElementById('examCanvas1')) return;
 
     initSkills();
     initErrors();
 
-    setTimeout(generateExam, 200);
+    const editId = new URLSearchParams(window.location.search).get('edit');
+    try {
+        // Сначала дождёмся окончания проверки сессии. Не используем только
+        // событие user-ready: guard.js может отправить его до загрузки этого скрипта.
+        if (editId && typeof guardProfilePromise !== 'undefined') {
+            const profile = await guardProfilePromise;
+            if (!profile || !window.currentUser?.id) {
+                throw new Error('Не удалось подтвердить авторизацию для редактирования');
+            }
+        }
+
+        await __generateExamNow();
+        if (editId) {
+            await loadExamForEditing();
+        }
+    } catch (error) {
+        console.error('Ошибка инициализации страницы экзамена:', error);
+        const button = document.getElementById('saveExamArchiveBtn');
+        if (button && editId) {
+            button.disabled = true;
+            button.textContent = 'Не удалось загрузить бланк';
+        }
+        showToast('Не удалось подготовить форму экзамена: ' + (error?.message || 'неизвестная ошибка'), 'error');
+    }
 });
 
 const __generateExamNow = generateExam;
@@ -737,3 +766,394 @@ window.checkAllErrors = checkAllErrors;
 window.uncheckAllErrors = uncheckAllErrors;
 window.changeErrorCount = changeErrorCount;
 window.isoDateToDisplay = isoDateToDisplay;
+
+// ================================================================
+// СОХРАНЕНИЕ ЭКЗАМЕНА В РЕЕСТР И ПОДСТАНОВКА ДАННЫХ ИЗ ЗАЯВКИ
+// ================================================================
+let examApplicationPickerCache = [];
+window._examApplicationId = null;
+window._editingExamId = null;
+
+function examFieldValue(id) {
+    return document.getElementById(id)?.value?.trim() || '';
+}
+
+function examFormSnapshot() {
+    return {
+        examDate: examFieldValue('examDate'),
+        examTime: normalizeExamTime(examFieldValue('examTime')),
+        category: examFieldValue('examCategory'),
+        transmission: examFieldValue('examTransmission'),
+        lastName: examFieldValue('examLastName'),
+        firstName: examFieldValue('examFirstName'),
+        middleName: examFieldValue('examMiddleName'),
+        birthDate: examFieldValue('examBirthDate'),
+        vehicleMake: examFieldValue('examVehicleMake'),
+        vehicleModel: examFieldValue('examVehicleModel'),
+        plateNumber: examFieldValue('examPlateNumber'),
+        examiner: examFieldValue('examExaminer'),
+        examinerComment: examFieldValue('examExaminerComment'),
+        signatureExaminerText: examFieldValue('signatureExaminerText'),
+        signatureCandidateText: examFieldValue('signatureCandidateText'),
+        skills: getCheckedSkills(),
+        errors: getCheckedErrors(),
+        signatures: {
+            examiner: signatureData.examiner ? {
+                src: signatureData.examiner.src || null,
+                scale: signatureData.examiner.scale,
+                rotation: signatureData.examiner.rotation,
+                x: signatureData.examiner.x,
+                y: signatureData.examiner.y
+            } : null,
+            candidate: signatureData.candidate ? {
+                src: signatureData.candidate.src || null,
+                scale: signatureData.candidate.scale,
+                rotation: signatureData.candidate.rotation,
+                x: signatureData.candidate.x,
+                y: signatureData.candidate.y
+            } : null
+        }
+    };
+}
+
+function examCanvasToBlob(canvas) {
+    return new Promise((resolve, reject) => {
+        if (!canvas) return reject(new Error('Не найдена страница бланка'));
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Не удалось подготовить изображение бланка')), 'image/png');
+    });
+}
+
+function makeExamUuid() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const r = Math.random() * 16 | 0;
+        return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+}
+
+async function saveExamToArchive() {
+    const snapshot = examFormSnapshot();
+    if (!snapshot.lastName || !snapshot.firstName) {
+        showToast('Укажите фамилию и имя кандидата', 'warning');
+        return;
+    }
+    if (!snapshot.birthDate) {
+        showToast('Укажите дату рождения кандидата', 'warning');
+        return;
+    }
+    if (!snapshot.examDate) {
+        showToast('Укажите дату экзамена', 'warning');
+        return;
+    }
+    if (!snapshot.category) {
+        showToast('Укажите категорию ТС вручную', 'warning');
+        document.getElementById('examCategory')?.focus();
+        return;
+    }
+
+    const editingId = window._editingExamId || null;
+    const button = document.getElementById('saveExamArchiveBtn');
+    if (button) { button.disabled = true; button.textContent = editingId ? 'Сохранение изменений...' : 'Сохранение...'; }
+    const wasActive = {};
+    for (const type of ['examiner', 'candidate']) {
+        wasActive[type] = signatureData[type]?.active;
+        if (signatureData[type]) signatureData[type].active = false;
+    }
+
+    const uploadedPaths = [];
+    try {
+        await __generateExamNow();
+        const page1Blob = await examCanvasToBlob(document.getElementById('examCanvas1'));
+        const page2Blob = await examCanvasToBlob(document.getElementById('examCanvas2'));
+
+        let user = window.currentUser || null;
+        if (!user && typeof getCurrentUser === 'function') user = await getCurrentUser();
+        if (!user?.id) throw new Error('Не удалось определить текущего пользователя');
+
+        const profile = window.currentProfile || {};
+        const examinerName = [profile.rank, profile.full_name].filter(Boolean).join(' ').trim()
+            || profile.username || 'Сотрудник ВАИ';
+        const storage = supabaseClient.storage.from('exam-blanks');
+        // Для каждой версии используются новые пути, чтобы безопасно заменить обе страницы.
+        const revisionId = makeExamUuid();
+        const basePath = `${user.id}/${revisionId}`;
+        const page1Path = `${basePath}/page1.png`;
+        const page2Path = `${basePath}/page2.png`;
+
+        const upload1 = await storage.upload(page1Path, page1Blob, { contentType: 'image/png', upsert: false });
+        if (upload1.error) throw upload1.error;
+        uploadedPaths.push(page1Path);
+
+        const upload2 = await storage.upload(page2Path, page2Blob, { contentType: 'image/png', upsert: false });
+        if (upload2.error) throw upload2.error;
+        uploadedPaths.push(page2Path);
+
+        const totalPoints = getTotalPoints();
+        const payload = {
+            application_id: window._examApplicationId || null,
+            exam_date: snapshot.examDate,
+            exam_time: snapshot.examTime || null,
+            last_name: snapshot.lastName,
+            first_name: snapshot.firstName,
+            middle_name: snapshot.middleName || null,
+            birth_date: snapshot.birthDate,
+            category: snapshot.category,
+            transmission: snapshot.transmission || 'Механика',
+            vehicle_make: snapshot.vehicleMake || null,
+            vehicle_model: snapshot.vehicleModel || null,
+            plate_number: snapshot.plateNumber || null,
+            examiner: snapshot.examiner || null,
+            examiner_comment: snapshot.examinerComment || null,
+            total_points: totalPoints,
+            result: totalPoints < 7 ? 'passed' : 'failed',
+            skills: snapshot.skills,
+            errors: snapshot.errors,
+            form_data: snapshot,
+            page1_path: page1Path,
+            page2_path: page2Path
+        };
+
+        if (editingId) {
+            payload.updated_at = new Date().toISOString();
+            payload.updated_by = user.id;
+            const { data, error } = await supabaseClient.from('exam_blanks')
+                .update(payload).eq('id', editingId).select('id');
+            if (error) throw error;
+            if (!data || !data.length) throw new Error('Изменения не сохранены. Проверьте права доступа к записи.');
+
+            // После успешного обновления убираем файлы предыдущей версии.
+            if (window._editingExamOldPaths?.length) {
+                const { error: cleanupError } = await storage.remove(window._editingExamOldPaths);
+                if (cleanupError) {
+                    console.warn('Сохранена новая версия, но старые PNG не удалены:', cleanupError);
+                    showToast('Изменения сохранены, но старые PNG-файлы не удалось удалить', 'warning');
+                }
+            }
+            showToast('Экзаменационный бланк обновлён', 'success');
+        } else {
+            const insertPayload = {
+                ...payload,
+                id: makeExamUuid(),
+                created_by: user.id,
+                created_by_name: examinerName
+            };
+            const { error } = await supabaseClient.from('exam_blanks').insert(insertPayload);
+            if (error) throw error;
+            showToast('Экзаменационный бланк сохранён в разделе «Экзамены»', 'success');
+        }
+
+        const info = document.getElementById('examLinkedApplication');
+        if (info) info.textContent = `Сохранён: ${snapshot.lastName} ${snapshot.firstName}`;
+        window._editingExamId = null;
+        window._editingExamOldPaths = null;
+        setTimeout(() => { window.location.href = 'exams.html'; }, 650);
+    } catch (error) {
+        console.error('Ошибка сохранения экзамена:', error);
+        if (uploadedPaths.length) {
+            try { await supabaseClient.storage.from('exam-blanks').remove(uploadedPaths); } catch (cleanupError) { console.warn(cleanupError); }
+        }
+        showToast('Не удалось сохранить бланк: ' + (error?.message || 'неизвестная ошибка'), 'error');
+    } finally {
+        for (const type of ['examiner', 'candidate']) {
+            if (signatureData[type]) signatureData[type].active = wasActive[type];
+        }
+        if (button) { button.disabled = false; button.textContent = window._editingExamId ? 'Сохранить изменения' : 'Сохранить экзамен в раздел'; }
+        __generateExamNow();
+    }
+}
+
+async function restoreExamSignature(type, saved) {
+    if (!saved?.src || !signatureData[type]) return;
+    await new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth || img.width;
+            canvas.height = img.naturalHeight || img.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            const data = signatureData[type];
+            data.image = img;
+            data.src = saved.src;
+            data.imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            data.scale = Number(saved.scale) || 1;
+            data.rotation = Number(saved.rotation) || 0;
+            data.x = Number.isFinite(Number(saved.x)) ? Number(saved.x) : 0.5;
+            data.y = Number.isFinite(Number(saved.y)) ? Number(saved.y) : 0.5;
+            data.active = false;
+            if (typeof showSignaturePreview === 'function') showSignaturePreview(type);
+            resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = saved.src;
+    });
+}
+
+async function loadExamForEditing() {
+    const params = new URLSearchParams(window.location.search);
+    const editId = params.get('edit');
+    if (!editId || !document.getElementById('examCanvas1')) return;
+
+    const button = document.getElementById('saveExamArchiveBtn');
+    if (button) { button.disabled = true; button.textContent = 'Загрузка бланка...'; }
+    try {
+        const { data: row, error } = await supabaseClient.from('exam_blanks').select('*').eq('id', editId).single();
+        if (error) throw error;
+        const saved = row.form_data || {};
+        const values = {
+            examDate: saved.examDate || row.exam_date,
+            examTime: normalizeExamTime(saved.examTime || row.exam_time || ''),
+            category: saved.category || row.category || 'C',
+            transmission: saved.transmission || row.transmission || '',
+            lastName: saved.lastName || row.last_name,
+            firstName: saved.firstName || row.first_name,
+            middleName: saved.middleName || row.middle_name || '',
+            birthDate: saved.birthDate || row.birth_date,
+            vehicleMake: saved.vehicleMake || row.vehicle_make || '',
+            vehicleModel: saved.vehicleModel || row.vehicle_model || '',
+            plateNumber: saved.plateNumber || row.plate_number || '',
+            examiner: saved.examiner || row.examiner || '',
+            examinerComment: saved.examinerComment || row.examiner_comment || '',
+            signatureExaminerText: saved.signatureExaminerText || '',
+            signatureCandidateText: saved.signatureCandidateText || ''
+        };
+        const ids = {
+            examDate: 'examDate', examTime: 'examTime', category: 'examCategory', transmission: 'examTransmission',
+            lastName: 'examLastName', firstName: 'examFirstName', middleName: 'examMiddleName', birthDate: 'examBirthDate',
+            vehicleMake: 'examVehicleMake', vehicleModel: 'examVehicleModel', plateNumber: 'examPlateNumber',
+            examiner: 'examExaminer', examinerComment: 'examExaminerComment',
+            signatureExaminerText: 'signatureExaminerText', signatureCandidateText: 'signatureCandidateText'
+        };
+        Object.entries(ids).forEach(([key, id]) => {
+            const el = document.getElementById(id);
+            if (el) el.value = values[key] || '';
+        });
+
+        const selectedSkills = Array.isArray(saved.skills) ? saved.skills : (Array.isArray(row.skills) ? row.skills : []);
+        document.querySelectorAll('#skillsGrid input[type="checkbox"]').forEach((cb, index) => {
+            cb.checked = selectedSkills.includes(index) || selectedSkills.includes(String(index));
+        });
+
+        const selectedErrors = Array.isArray(saved.errors) ? saved.errors : (Array.isArray(row.errors) ? row.errors : []);
+        for (const group of Object.values(ERRORS_LIST)) {
+            group.forEach(error => {
+                const match = selectedErrors.find(item => item.id === error.id);
+                errorCounts[error.id] = match ? Math.max(0, Math.min(error.maxSlots, Number(match.count) || 0)) : 0;
+                const countEl = document.getElementById(`count_${error.id}`);
+                if (countEl) countEl.textContent = String(errorCounts[error.id]);
+            });
+        }
+
+        window._editingExamId = row.id;
+        window._editingExamOldPaths = [row.page1_path, row.page2_path].filter(Boolean);
+        window._examApplicationId = row.application_id || null;
+        const linked = document.getElementById('examLinkedApplication');
+        if (linked) linked.textContent = row.application_id ? 'Заявка связана с этим экзаменом' : 'Заявка не выбрана';
+        const unlink = document.getElementById('examUnlinkApplication');
+        if (unlink) unlink.style.display = row.application_id ? '' : 'none';
+
+        await restoreExamSignature('examiner', saved.signatures?.examiner);
+        await restoreExamSignature('candidate', saved.signatures?.candidate);
+
+        const title = document.querySelector('.eis-page-title');
+        if (title) title.textContent = 'Редактирование экзаменационного бланка';
+        const subtitle = document.querySelector('.eis-page-subtitle');
+        if (subtitle) subtitle.textContent = 'Измените данные и сохраните обновлённую версию бланка';
+        if (button) { button.disabled = false; button.textContent = 'Сохранить изменения'; }
+        await __generateExamNow();
+    } catch (error) {
+        console.error('Ошибка загрузки экзамена для редактирования:', error);
+        if (button) { button.disabled = true; button.textContent = 'Не удалось загрузить бланк'; }
+        showToast('Не удалось открыть экзамен для редактирования: ' + (error?.message || 'неизвестная ошибка'), 'error');
+    }
+}
+
+function escapeExamText(value) {
+    return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+async function openExamApplicationPicker() {
+    const modal = document.getElementById('examApplicationPickerModal');
+    const container = document.getElementById('examApplicationPickerList');
+    if (!modal || !container) return;
+    modal.style.display = 'flex';
+    container.innerHTML = '<div class="eis-loading"><div class="eis-spinner"></div><span>Загрузка заявок...</span></div>';
+    const search = document.getElementById('examApplicationSearch');
+    if (search) search.value = '';
+    try {
+        const { data, error } = await supabaseClient.from('vu_applications')
+            .select('id,last_name,first_name,middle_name,birth_date,rank,unit,status,is_archived,created_at')
+            .eq('is_archived', false).neq('status', 'cancelled').order('created_at', { ascending: false });
+        if (error) throw error;
+        examApplicationPickerCache = data || [];
+        renderExamApplicationPicker();
+    } catch (error) {
+        container.innerHTML = `<div class="eis-no-results">Ошибка загрузки заявок: ${escapeExamText(error.message)}</div>`;
+    }
+}
+
+function closeExamApplicationPicker() {
+    const modal = document.getElementById('examApplicationPickerModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function renderExamApplicationPicker() {
+    const container = document.getElementById('examApplicationPickerList');
+    if (!container) return;
+    const q = (document.getElementById('examApplicationSearch')?.value || '').trim().toLowerCase();
+    const rows = examApplicationPickerCache.filter(app => {
+        const fio = [app.last_name, app.first_name, app.middle_name].filter(Boolean).join(' ');
+        return !q || [fio, app.unit, app.rank, app.birth_date].filter(Boolean).join(' ').toLowerCase().includes(q);
+    });
+    if (!rows.length) {
+        container.innerHTML = '<div class="eis-no-results">Активных заявок не найдено</div>';
+        return;
+    }
+    container.innerHTML = rows.map(app => {
+        const fio = [app.last_name, app.first_name, app.middle_name].filter(Boolean).join(' ');
+        const birth = app.birth_date ? new Date(app.birth_date + 'T00:00:00').toLocaleDateString('ru-RU') : 'Дата рождения не указана';
+        return `<button type="button" class="eis-manage-row" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer;"
+                    onclick="applyExamApplication('${app.id}')">
+            <span class="eis-manage-row-info" style="padding:10px 12px;display:block;">
+                <span class="eis-manage-row-name"><strong>${escapeExamText(fio)}</strong></span>
+                <span class="eis-manage-row-sub">${escapeExamText(app.rank || '—')} · Д.р.: ${escapeExamText(birth)}${app.unit ? ' · ' + escapeExamText(app.unit) : ''}</span>
+            </span>
+        </button>`;
+    }).join('');
+}
+
+function applyExamApplication(id) {
+    const app = examApplicationPickerCache.find(row => row.id === id);
+    if (!app) { showToast('Заявка не найдена', 'error'); return; }
+    const set = (field, value) => { const el = document.getElementById(field); if (el) el.value = value || ''; };
+    set('examLastName', app.last_name);
+    set('examFirstName', app.first_name);
+    set('examMiddleName', app.middle_name);
+    set('examBirthDate', app.birth_date);
+    // Категория не берётся из заявки: сохраняем значение поля (по умолчанию C).
+    window._examApplicationId = app.id;
+    const label = document.getElementById('examLinkedApplication');
+    if (label) label.textContent = `Заявка: ${[app.last_name, app.first_name, app.middle_name].filter(Boolean).join(' ')}`;
+    const unlink = document.getElementById('examUnlinkApplication');
+    if (unlink) unlink.style.display = '';
+    closeExamApplicationPicker();
+    generateExam();
+    showToast('Данные из заявки подставлены в бланк', 'success');
+}
+
+function clearExamApplication() {
+    window._examApplicationId = null;
+    const label = document.getElementById('examLinkedApplication');
+    if (label) label.textContent = 'Заявка не выбрана';
+    const unlink = document.getElementById('examUnlinkApplication');
+    if (unlink) unlink.style.display = 'none';
+}
+
+window.saveExamToArchive = saveExamToArchive;
+window.loadExamForEditing = loadExamForEditing;
+window.openExamApplicationPicker = openExamApplicationPicker;
+window.closeExamApplicationPicker = closeExamApplicationPicker;
+window.renderExamApplicationPicker = renderExamApplicationPicker;
+window.applyExamApplication = applyExamApplication;
+window.clearExamApplication = clearExamApplication;

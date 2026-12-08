@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Экзамен — ЕИС ВАИ</title>
     <link rel="icon" type="image/png" href="images/favicon.png">
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=20261208-examfix2">
 </head>
 <body>
     <div class="eis-wrapper">
@@ -17,6 +17,12 @@
                 <div class="eis-page-header">
                     <h1 class="eis-page-title">Заполнение экзаменационного бланка</h1>
                     <div class="eis-page-subtitle">Внесение результатов практического экзамена</div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                        <a href="exams.html" class="eis-btn eis-btn-secondary">← К списку экзаменов</a>
+                        <button type="button" class="eis-btn eis-btn-primary" onclick="openExamApplicationPicker()">Заполнить из заявки</button>
+                        <span id="examLinkedApplication" style="align-self:center;font-size:13px;color:#667085;">Заявка не выбрана</span>
+                        <button type="button" class="eis-btn eis-btn-sm eis-btn-secondary" id="examUnlinkApplication" style="display:none;" onclick="clearExamApplication()">Отвязать</button>
+                    </div>
                 </div>
 
                 <div class="eis-panel">
@@ -31,11 +37,11 @@
                             </div>
                             <div class="eis-form-group">
                                 <label class="eis-form-label">Время экзамена</label>
-                                <input type="time" class="eis-input" id="examTime" onchange="generateExam()">
+                                <input type="time" class="eis-input" id="examTime" step="60" onchange="generateExam()">
                             </div>
                             <div class="eis-form-group">
                                 <label class="eis-form-label">Категория ТС</label>
-                                <input type="text" class="eis-input" id="examCategory" value="C" oninput="generateExam()">
+                                <input type="text" class="eis-input" id="examCategory" value="C" placeholder="Например, CE" oninput="generateExam()">
                             </div>
                             <div class="eis-form-group">
                                 <label class="eis-form-label">Тип трансмиссии</label>
@@ -144,10 +150,10 @@
                     </div>
                 </div>
 
-                <div class="eis-actions-bar">
-                    <button class="eis-btn eis-btn-primary" onclick="saveExamPage1()">Сохранить стр. 1</button>
-                    <button class="eis-btn eis-btn-primary" onclick="saveExamPage2()">Сохранить стр. 2</button>
-                    <button class="eis-btn eis-btn-success" onclick="saveExamBoth()">Сохранить обе страницы</button>
+                <div class="eis-actions-bar" style="flex-wrap:wrap;">
+                    <button type="button" class="eis-btn eis-btn-success" id="saveExamArchiveBtn" onclick="saveExamToArchive()">Сохранить экзамен в раздел</button>
+                    <button type="button" class="eis-btn eis-btn-secondary" onclick="saveExamPage1()">Скачать стр. 1</button>
+                    <button type="button" class="eis-btn eis-btn-secondary" onclick="saveExamPage2()">Скачать стр. 2</button>
                 </div>
 
                 <div class="eis-panel">
@@ -171,6 +177,28 @@
         <div id="site-footer"></div>
     </div>
 
+    <div class="eis-modal-form" id="examApplicationPickerModal">
+        <div class="eis-modal-form-content" style="max-width:850px;">
+            <div class="eis-modal-form-header">
+                <div>
+                    <h3 style="margin:0;">Выбор заявки</h3>
+                    <div style="font-size:13px;color:#888;margin-top:4px;">Выберите активную заявку — данные кандидата подставятся в бланк</div>
+                </div>
+                <span class="eis-modal-form-close" onclick="closeExamApplicationPicker()">×</span>
+            </div>
+            <div class="eis-modal-form-body">
+                <div class="eis-form-group">
+                    <label class="eis-form-label">Поиск по ФИО / подразделению</label>
+                    <input type="search" class="eis-input" id="examApplicationSearch" placeholder="Начните вводить ФИО..." oninput="renderExamApplicationPicker()">
+                </div>
+                <div id="examApplicationPickerList"><div class="eis-loading"><div class="eis-spinner"></div><span>Загрузка...</span></div></div>
+            </div>
+            <div class="eis-modal-form-footer">
+                <button type="button" class="eis-btn eis-btn-secondary" onclick="closeExamApplicationPicker()">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/layout.js"></script>
     <script src="js/toast.js"></script>
@@ -180,6 +208,6 @@
     <script src="js/guard.js"></script>
     <script src="js/main.js"></script>
     <script src="js/signatures.js"></script>
-    <script src="js/exam.js"></script>
+    <script src="js/exam.js?v=20261208-examfix2"></script>
 </body>
 </html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Экзамены — ЕИС ВАИ</title>
+    <link rel="icon" type="image/png" href="images/favicon.png">
+    <link rel="stylesheet" href="css/style.css?v=20261208-examfix2">
+</head>
+<body>
+    <div class="eis-wrapper">
+        <div id="site-header"></div>
+        <div id="site-nav"></div>
+        <main class="eis-main">
+            <div class="eis-container">
+                <div class="eis-page-header">
+                    <h1 class="eis-page-title">Экзамены</h1>
+                    <div class="eis-page-subtitle">Реестр сохранённых экзаменационных бланков ВУ</div>
+                    <div style="margin-top:12px;">
+                        <a href="exam.html" class="eis-btn eis-btn-primary">＋ Создать экзаменационный бланк</a>
+                    </div>
+                </div>
+                <div class="eis-panel">
+                    <div class="eis-panel-header"><span class="eis-panel-title">Поиск экзаменов</span></div>
+                    <div class="eis-panel-body">
+                        <div class="eis-form-row">
+                            <div class="eis-form-group">
+                                <label class="eis-form-label">ФИО, категория, экзаменатор или номер ТС</label>
+                                <input type="search" class="eis-input" id="examSearch" placeholder="Введите поисковый запрос" oninput="filterExams()">
+                            </div>
+                            <div class="eis-form-group" style="max-width:210px;">
+                                <label class="eis-form-label">Дата с</label>
+                                <input type="date" class="eis-input" id="examDateFrom" onchange="filterExams()">
+                            </div>
+                            <div class="eis-form-group" style="max-width:210px;">
+                                <label class="eis-form-label">Дата по</label>
+                                <input type="date" class="eis-input" id="examDateTo" onchange="filterExams()">
+                            </div>
+                            <div class="eis-form-group eis-form-group-btn">
+                                <label class="eis-form-label">&nbsp;</label>
+                                <button type="button" class="eis-btn eis-btn-danger" onclick="resetExamFilters()">Сбросить</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="eis-panel">
+                    <div class="eis-panel-header">
+                        <span class="eis-panel-title">Сохранённые бланки</span>
+                        <div class="eis-panel-header-right">
+                            <button type="button" class="eis-btn eis-btn-sm eis-btn-secondary" onclick="loadExams()">Обновить</button>
+                            <span class="eis-badge" id="examsCount">ЗАПИСЕЙ: 0</span>
+                        </div>
+                    </div>
+                    <div class="eis-panel-body" id="examsList">
+                        <div class="eis-loading"><div class="eis-spinner"></div><span>Загрузка...</span></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+        <div id="site-footer"></div>
+    </div>
+
+    <div class="eis-modal-form" id="examDetailModal">
+        <div class="eis-modal-form-content" style="max-width:1200px;">
+            <div class="eis-modal-form-header">
+                <div>
+                    <h3 id="examDetailTitle" style="margin:0;">Экзаменационный бланк</h3>
+                    <div id="examDetailSubtitle" style="font-size:13px;color:#888;margin-top:4px;"></div>
+                </div>
+                <span class="eis-modal-form-close" onclick="closeExamDetail()">×</span>
+            </div>
+            <div class="eis-modal-form-body">
+                <div id="examDetailInfo" class="eis-app-detail-grid" style="margin-bottom:18px;"></div>
+                <div id="examDetailPages" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;"></div>
+            </div>
+            <div class="eis-modal-form-footer" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+                <button type="button" class="eis-btn eis-btn-danger" onclick="deleteExamRecord(window.activeExamDetailId)">Удалить экзамен</button>
+                <button type="button" class="eis-btn eis-btn-primary" onclick="editExamRecord(window.activeExamDetailId)">Редактировать</button>
+                <button type="button" class="eis-btn eis-btn-secondary" onclick="closeExamDetail()">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/layout.js"></script>
+    <script src="js/toast.js"></script>
+    <script src="js/supabase.js"></script>
+    <script src="js/mailbox-client.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/guard.js"></script>
+    <script src="js/main.js"></script>
+    <script src="js/exams.js?v=20261208-examfix2"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-﻿// ================================================================
+// ================================================================
 // ЗАЯВКИ НА СДАЧУ ВУ — СТОРОНА ВАИ
 // ВАИ видит «Кто изменил», НЕ видит «Подал»
 // ================================================================
@@ -130,7 +130,7 @@ function applyAppFilters() {
         if (status && a.status !== status) return false;
         if (q) {
             const fio = [a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' ');
-            const hay = [fio, a.unit, a.rank].filter(Boolean).join(' ').toLowerCase();
+            const hay = [fio, a.unit, a.rank, a.birth_date].filter(Boolean).join(' ').toLowerCase();
             if (!hay.includes(q)) return false;
         }
         if (from && a.created_at && a.created_at.slice(0, 10) < from) return false;
@@ -167,7 +167,7 @@ function renderApplicationsTable() {
     }
 
     let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
-    html += '<th>Дата</th><th>ФИО</th><th>Звание</th><th>Категории</th><th>Подразделение</th><th>Статус</th>';
+    html += '<th>Дата заявки</th><th>ФИО</th><th>Дата рождения</th><th>Звание</th><th>Категории</th><th>Подразделение</th><th>Статус</th>';
     if (archiveView) html += '<th>Дата архива</th><th>Поместил в архив</th>';
     else html += '<th>Изменил</th>';
     html += '<th></th></tr></thead><tbody>';
@@ -180,6 +180,7 @@ function renderApplicationsTable() {
         html += `<tr>
             <td data-label="Дата">${date}</td>
             <td data-label="ФИО"><strong>${escapeHtmlApp(fio)}</strong></td>
+            <td data-label="Дата рождения">${a.birth_date ? new Date(a.birth_date + 'T00:00:00').toLocaleDateString('ru-RU') : '—'}</td>
             <td data-label="Звание">${escapeHtmlApp(a.rank || '—')}</td>
             <td data-label="Категории">${escapeHtmlApp(cats)}</td>
             <td data-label="Подразделение">${escapeHtmlApp(a.unit || '—')}</td>
@@ -209,6 +210,7 @@ function openAppDetail(id) {
     const cats = (app.open_categories || '').split(',').filter(Boolean).join(', ') || '—';
     const fields = [
         ['ФИО', fio],
+        ['Дата рождения', app.birth_date ? new Date(app.birth_date + 'T00:00:00').toLocaleDateString('ru-RU') : '—'],
         ['Звание', app.rank || '—'],
         ['Открытые категории', cats],
         ['Серия и номер ВУ', app.vu_number || '—'],
