@@ -133,7 +133,7 @@ async function generateVU() {
     }
 
     fitText(ctx, 'Начальник 66-ой ВАИ', 137, 750, 400, 30, fontFamily, 'normal', color, 'left', 'italic');
-    fitText(ctx, 'капитан', 51, 817, 300, 30, fontFamily, 'normal', color, 'left', 'italic');
+    fitText(ctx, 'майор', 51, 817, 300, 30, fontFamily, 'normal', color, 'left', 'italic');
     fitText(ctx, 'М. Котиков', 368, 817, 300, 30, fontFamily, 'normal', color, 'left', 'italic');
 
     try {
