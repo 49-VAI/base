@@ -1,0 +1,56 @@
+/* Допуски к технике в таблице ВУ командования ВТО */
+.log-vu-admissions-cell {
+    min-width: 190px;
+    vertical-align: middle;
+}
+
+.log-vu-admission-list {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    min-width: 180px;
+}
+
+.log-vu-admission-pill {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 100%;
+    padding: 4px 9px;
+    border: 1px solid #cfe2d2;
+    border-radius: 12px;
+    background: #f0f8f1;
+    color: #236b32;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.log-vu-admission-name {
+    overflow-wrap: anywhere;
+}
+
+.log-vu-admission-date {
+    color: #5b7d61;
+    font-size: 10px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.log-vu-admission-empty {
+    color: #89919b;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+    .log-vu-admissions-cell {
+        min-width: 0;
+    }
+
+    .log-vu-admission-list {
+        min-width: 0;
+    }
+}

@@ -182,6 +182,38 @@
         </div>
     </div>
 
+    <!-- Модалка добавления новых допусков к уже существующему ВУ -->
+    <div class="eis-modal-form" id="addVUVehicleAdmissionsModal">
+        <div class="eis-modal-form-content vu-admission-wide-modal">
+            <div class="eis-modal-form-header">
+                <h3 id="vaAdmissionTitle">Добавление допусков</h3>
+                <span class="eis-modal-form-close" onclick="closeAddVUVehicleAdmissions()">×</span>
+            </div>
+            <div class="eis-modal-form-body">
+                <div class="vu-admission-modal-grid">
+                    <div>
+                        <div class="eis-form-group">
+                            <label class="eis-form-label">Новые допуски</label>
+                            <div id="vaAdmissionFields" class="vu-admission-options"></div>
+                        </div>
+                    </div>
+                    <div class="vu-admission-modal-preview">
+                        <div class="eis-data-label">Предпросмотр обновлённого ВУ</div>
+                        <div class="vu-canvas-stage">
+                            <canvas id="vaCanvas" width="1215" height="892"></canvas>
+                            <canvas id="vaEditorOverlay" width="1215" height="892" aria-label="Перемещение и изменение размера подписи"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="eis-auth-error" id="vaAdmissionError"></div>
+            </div>
+            <div class="eis-modal-form-footer">
+                <button type="button" class="eis-btn eis-btn-secondary" onclick="closeAddVUVehicleAdmissions()">Отмена</button>
+                <button type="button" class="eis-btn eis-btn-primary" id="vaAdmissionSaveBtn" onclick="saveAddVUVehicleAdmissions()">Сохранить изменения ВУ</button>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/layout.js"></script>
     <script src="js/toast.js"></script>
@@ -190,6 +222,7 @@
     <script src="js/auth.js"></script>
     <script src="js/guard.js"></script>
     <script src="js/main.js"></script>
+    <script src="js/vehicle-admissions.js"></script>
     <script src="js/database.js"></script>
 </body>
 </html>

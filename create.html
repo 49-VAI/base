@@ -19,15 +19,20 @@
                     <div class="eis-page-subtitle">Заполните форму для генерации ВУ</div>
                 </div>
 
-                <div class="eis-two-col">
+                <div class="eis-two-col vu-create-layout">
                     <div class="eis-panel">
                         <div class="eis-panel-header">
                             <span class="eis-panel-title">Данные для заполнения</span>
                             <div class="eis-panel-header-right">
-                                <button type="button" class="eis-btn eis-btn-primary"
+                                <button type="button" class="eis-btn eis-btn-secondary"
                                         onclick="openApplicationPicker()"
                                         title="Подставить данные из заявки на сдачу ВУ">
                                     Из заявки
+                                </button>
+                                <button type="button" class="eis-btn eis-btn-primary"
+                                        onclick="openCreateAddAdmissionsPicker()"
+                                        title="Добавить допуски в уже созданное ВУ">
+                                    Добавить допуски
                                 </button>
                             </div>
                         </div>
@@ -88,6 +93,11 @@
                                 <input type="text" class="eis-input" id="createExpiryDate" readonly>
                             </div>
 
+                            <div class="eis-form-group">
+                                <label class="eis-form-label">Допуски к управлению ТС</label>
+                                <div id="createVehicleAdmissionFields" class="vu-admission-options"></div>
+                            </div>
+
                             <div class="eis-actions-bar" style="margin-bottom: 0;">
                                 <button class="eis-btn eis-btn-secondary" onclick="downloadVUImage()">Скачать фото</button>
                                 <button class="eis-btn eis-btn-primary" onclick="saveVU()" data-readonly-hide>Сохранить ВУ в базу</button>
@@ -98,7 +108,10 @@
                     <div class="eis-panel">
                         <div class="eis-panel-header"><span class="eis-panel-title">Предпросмотр</span></div>
                         <div class="eis-panel-body eis-preview-body">
-                            <canvas id="vuCanvas" width="1215" height="892"></canvas>
+                            <div class="vu-canvas-stage">
+                                <canvas id="vuCanvas" width="1215" height="892"></canvas>
+                                <canvas id="vuEditorOverlay" width="1215" height="892" aria-label="Перемещение и изменение размера подписи"></canvas>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -141,6 +154,10 @@
                                 <div class="eis-data-label">Кем выдано</div>
                                 <div class="eis-data-value" id="cvIssuedBy">—</div>
                             </div>
+                            <div class="eis-data-field" style="grid-column:1/-1;">
+                                <div class="eis-data-label">Допуски к управлению ТС</div>
+                                <div class="eis-data-value" id="cvAdmissions">Не указаны</div>
+                            </div>
                         </div>
                     </div>
                     <div class="eis-auth-error" id="cvError"></div>
@@ -151,6 +168,60 @@
                 <div class="eis-modal-form-footer">
                     <button type="button" class="eis-btn eis-btn-secondary" onclick="closeConfirmVUModal()">Отмена</button>
                     <button type="button" class="eis-btn eis-btn-primary" id="cvSaveBtn" onclick="confirmSaveVU()">Записать в базу</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Выбор существующего ВУ для добавления допусков -->
+        <div class="eis-modal-form" id="createAddAdmissionsPickerModal">
+            <div class="eis-modal-form-content" style="max-width:900px;">
+                <div class="eis-modal-form-header">
+                    <h3>Добавить допуски в существующее ВУ</h3>
+                    <span class="eis-modal-form-close" onclick="closeCreateAddAdmissionsPicker()">×</span>
+                </div>
+                <div class="eis-modal-form-body">
+                    <div class="eis-form-group">
+                        <label class="eis-form-label" for="createAddVUSearch">Номер ВУ или фамилия</label>
+                        <input type="search" class="eis-input" id="createAddVUSearch"
+                               placeholder="Введите номер ВУ или фамилию">
+                    </div>
+                    <div id="createAddVUResults" class="create-add-vu-results"></div>
+                    <div class="eis-auth-error" id="createAddVUError"></div>
+                </div>
+                <div class="eis-modal-form-footer">
+                    <button type="button" class="eis-btn eis-btn-secondary" onclick="closeCreateAddAdmissionsPicker()">Закрыть</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Редактор допусков для ВУ, открытого из вкладки создания -->
+        <div class="eis-modal-form" id="addVUVehicleAdmissionsModal">
+            <div class="eis-modal-form-content vu-admission-wide-modal">
+                <div class="eis-modal-form-header">
+                    <h3 id="vaAdmissionTitle">Добавление допусков</h3>
+                    <span class="eis-modal-form-close" onclick="closeCreateAddVUVehicleAdmissions()">×</span>
+                </div>
+                <div class="eis-modal-form-body">
+                    <div class="vu-admission-modal-grid">
+                        <div>
+                            <div class="eis-form-group">
+                                <label class="eis-form-label">Новые допуски</label>
+                                <div id="vaAdmissionFields" class="vu-admission-options"></div>
+                            </div>
+                        </div>
+                        <div class="vu-admission-modal-preview">
+                            <div class="eis-data-label">Предпросмотр обновлённого ВУ</div>
+                            <div class="vu-canvas-stage">
+                                <canvas id="vaCanvas" width="1215" height="892"></canvas>
+                                <canvas id="vaEditorOverlay" width="1215" height="892" aria-label="Перемещение и изменение размера подписи"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="eis-auth-error" id="vaAdmissionError"></div>
+                </div>
+                <div class="eis-modal-form-footer">
+                    <button type="button" class="eis-btn eis-btn-secondary" onclick="closeCreateAddVUVehicleAdmissions()">Отмена</button>
+                    <button type="button" class="eis-btn eis-btn-primary" id="vaAdmissionSaveBtn" onclick="saveCreateAddVUVehicleAdmissions()">Сохранить изменения ВУ</button>
                 </div>
             </div>
         </div>
@@ -204,6 +275,8 @@
     <script src="js/auth.js"></script>
     <script src="js/guard.js"></script>
     <script src="js/main.js"></script>
+    <script src="js/vehicle-admissions.js"></script>
+    <script src="js/create-vu-admissions.js"></script>
     <script src="js/create.js"></script>
     <script src="js/create-applications.js"></script>
 </body>

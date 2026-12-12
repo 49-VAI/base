@@ -36,6 +36,11 @@ const VU_CONFIG = {
     serviceStampAngleMax: 10
 };
 
+let createVUAdmissions = [];
+let createVUAdmissionEditor = null;
+let createVUGeneration = 0;
+let createVUAdmissionRenderError = null;
+
 function fitText(ctx, text, x, y, maxWidth, initialSize, fontFamily, fontWeight, color, align = 'left', fontStyle = 'normal') {
     if (!text || text.trim() === '') return;
 
@@ -79,11 +84,18 @@ function drawRotatedImage(ctx, img, cx, cy, w, h, angleRad, alpha = 1) {
 }
 
 async function generateVU() {
+    const generation = ++createVUGeneration;
+    createVUAdmissionRenderError = null;
     const canvas = document.getElementById('vuCanvas');
     if (!canvas) return;
 
     const ctx = canvas.getContext('2d');
+    const artboard = VU_ADMISSION_CANVAS || { width: 1215, height: 892, cardWidth: 1215, cardHeight: 892, offsetX: 0, offsetY: 0 };
+    if (canvas.width !== artboard.width) canvas.width = artboard.width;
+    if (canvas.height !== artboard.height) canvas.height = artboard.height;
+    const { cardWidth, cardHeight, offsetX, offsetY } = artboard;
 
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
@@ -104,17 +116,20 @@ async function generateVU() {
 
     try {
         const bgImage = await loadImage(VU_CONFIG.background);
-        ctx.drawImage(bgImage, 0, 0, canvas.width, canvas.height);
+        if (generation !== createVUGeneration) return;
+        ctx.drawImage(bgImage, offsetX, offsetY, cardWidth, cardHeight);
     } catch (error) {
         console.warn('Ошибка загрузки фона:', error);
         ctx.fillStyle = '#2a2a2a';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillRect(offsetX, offsetY, cardWidth, cardHeight);
         ctx.fillStyle = '#666';
         ctx.font = '24px Arial';
         ctx.textAlign = 'center';
-        ctx.fillText('Ошибка загрузки фона', 607, 446);
+        ctx.fillText('Ошибка загрузки фона', offsetX + cardWidth / 2, offsetY + cardHeight / 2);
     }
 
+    // Основная разметка удостоверения рисуется в координатах самого бланка.
+    ctx.setTransform(1, 0, 0, 1, offsetX, offsetY);
     const fontFamily = 'Segoe Script';
     const color = '#000f55';
 
@@ -124,6 +139,7 @@ async function generateVU() {
     if (rank && VU_CONFIG.rankPhotos[rank]) {
         try {
             const photoImg = await loadImage(VU_CONFIG.rankPhotos[rank]);
+            if (generation !== createVUGeneration) return;
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'high';
             ctx.drawImage(photoImg, VU_CONFIG.photoRect.x, VU_CONFIG.photoRect.y, VU_CONFIG.photoRect.w, VU_CONFIG.photoRect.h);
@@ -138,6 +154,7 @@ async function generateVU() {
 
     try {
         const sigImg = await loadImage(VU_CONFIG.chiefSignature);
+        if (generation !== createVUGeneration) return;
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(sigImg, VU_CONFIG.signatureRect.x, VU_CONFIG.signatureRect.y, VU_CONFIG.signatureRect.w, VU_CONFIG.signatureRect.h);
@@ -147,6 +164,7 @@ async function generateVU() {
 
     try {
         const stampImg = await loadImage(VU_CONFIG.vaiStamp);
+        if (generation !== createVUGeneration) return;
         const { x, y, w, h } = VU_CONFIG.stampRect;
         const cx = x + w / 2;
         const cy = y + h / 2;
@@ -161,6 +179,7 @@ async function generateVU() {
     if (serviceType && VU_CONFIG.serviceStamps[serviceType]) {
         try {
             const stampImg = await loadImage(VU_CONFIG.serviceStamps[serviceType]);
+            if (generation !== createVUGeneration) return;
             const { x, y, w, h } = VU_CONFIG.serviceStampRect;
             const cx = x + w / 2;
             const cy = y + h / 2;
@@ -205,9 +224,21 @@ async function generateVU() {
             }
         }
     }
+
+    try {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        await drawVUAdmissions(ctx, createVUAdmissions);
+        if (generation !== createVUGeneration) return;
+    } catch (error) {
+        if (generation !== createVUGeneration) return;
+        console.warn('[Допуски ВУ] Ошибка отрисовки:', error);
+        createVUAdmissionRenderError = error.message || 'Ошибка отрисовки допуска';
+    }
+    createVUAdmissionEditor?.redraw();
 }
 
 async function saveVU() {
+    await generateVU();
     const canvas = document.getElementById('vuCanvas');
     if (!canvas || canvas.width === 0) { showToast('Холст пуст', 'error'); return; }
 
@@ -230,13 +261,25 @@ async function saveVU() {
     const expiryDate = new Date(issueDate);
     expiryDate.setMonth(expiryDate.getMonth() + 1);
 
+    if (createVUAdmissionRenderError && createVUAdmissions.length) {
+        showToast(createVUAdmissionRenderError, 'error');
+        return;
+    }
+
+    const admissionErrors = validateVUAdmissions(createVUAdmissions);
+    if (admissionErrors.length) {
+        showToast(admissionErrors[0], 'warning');
+        return;
+    }
+
     const issuedBy = buildIssuedBy(window.currentProfile);
     const fio = [lastName, firstName, middleName].filter(Boolean).join(' ');
 
     const preview = {
         vuNumber, rank, serviceType, fio,
         lastName, firstName, middleName,
-        issueDate, expiryDate, issuedBy, canvas
+        issueDate, expiryDate, issuedBy, canvas,
+        admissions: createVUAdmissions.map(item => ({ ...item, signature_rect: { ...item.signature_rect } }))
     };
 
     openConfirmVUModal(preview);
@@ -269,6 +312,12 @@ function openConfirmVUModal(preview) {
     document.getElementById('cvIssueDate').textContent = formatDateForDisplay(preview.issueDate);
     document.getElementById('cvExpiryDate').textContent = formatDateForDisplay(preview.expiryDate);
     document.getElementById('cvIssuedBy').textContent = preview.issuedBy;
+    const admissionsEl = document.getElementById('cvAdmissions');
+    if (admissionsEl) {
+        admissionsEl.innerHTML = renderVUAdmissionBadges(preview.admissions || [], value =>
+            String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;'));
+    }
 
     const cvService = document.getElementById('cvServiceType');
     if (cvService) {
@@ -320,6 +369,9 @@ async function confirmSaveVU() {
             return;
         }
 
+        const savedAdmissions = await uploadVUAdmissionSignatures(
+            preview.admissions || [], preview.vuNumber, preview.lastName
+        );
         const photoUrl = await uploadVUPhoto(preview.canvas, preview.vuNumber, preview.lastName);
 
         const issueDateISO = toISODate(preview.issueDate);
@@ -339,6 +391,7 @@ async function confirmSaveVU() {
                 status: 'active',
                 photo_url: photoUrl,
                 photos: { vu: [photoUrl] },
+                vehicle_admissions: savedAdmissions,
                 created_by: window.currentUser?.id || null
             })
             .select()
@@ -446,7 +499,23 @@ function toISODate(date) {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-    if (document.getElementById('vuCanvas')) generateVU();
+    const canvas = document.getElementById('vuCanvas');
+    if (!canvas) return;
+
+    const fields = document.getElementById('createVehicleAdmissionFields');
+    if (fields) {
+        globalThis.renderVUAdmissionFields(fields, createVUAdmissions, {
+            onChange: () => { generateVU(); },
+            onSelectSignature: typeId => createVUAdmissionEditor?.select(typeId)
+        });
+    }
+    createVUAdmissionEditor = globalThis.bindVUSignatureEditor(
+        canvas,
+        document.getElementById('vuEditorOverlay'),
+        () => createVUAdmissions,
+        () => generateVU()
+    );
+    generateVU();
 });
 
 function downloadVUImage() {

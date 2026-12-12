@@ -112,6 +112,7 @@ function normalizeVUFromRaw(row) {
             vu: row.photo_url ? [row.photo_url] : (row.photos?.vu || []),
             exam: row.photos?.exam || []
         },
+        vehicleAdmissions: Array.isArray(row.vehicle_admissions) ? row.vehicle_admissions : [],
         createdBy: row.created_by,
         createdAt: row.created_at,
         _raw: row
@@ -225,6 +226,8 @@ function renderVUResults() {
         'inspector_odps', 'inspector_reo',
         'chief_odps', 'chief_reo', 'chief_cuipp', 'chief_vai'
     ].includes(window.currentProfile?.role);
+    // Кнопка допусков доступна только РЭО и начальнику ВАИ.
+    const canAddAdmissions = canWriteToDB() && canManageVUAdmissions(window.currentProfile?.role);
 
     let html = '';
 
@@ -252,6 +255,10 @@ function renderVUResults() {
                             <div class="eis-vu-actions">
                                 <button class="eis-btn eis-btn-sm eis-btn-secondary"
                                         data-action="edit-vu" data-id="${vu.id}">Изменить</button>
+                                ${canAddAdmissions ? `
+                                    <button class="eis-btn eis-btn-sm eis-btn-secondary"
+                                            data-action="add-vu-admissions" data-id="${vu.id}">Допуски</button>
+                                ` : ''}
                                 <button class="eis-btn eis-btn-sm eis-btn-danger"
                                         data-action="delete-vu"
                                         data-id="${vu.id}"
@@ -268,6 +275,11 @@ function renderVUResults() {
                     <div class="eis-data-field"><div class="eis-data-label">Действительно до</div><div class="eis-data-value">${escapeHtml(formatDate(expiryDate))}</div></div>
                     <div class="eis-data-field"><div class="eis-data-label">Кем выдано</div><div class="eis-data-value">${escapeHtml(issuedBy)}</div></div>
                     ${isArchived ? `<div class="eis-data-field"><div class="eis-data-label">Состояние</div><div class="eis-data-value" style="color: #888;">АРХИВ</div></div>` : ''}
+                </div>
+
+                <div class="vu-admissions-record" style="padding:0 20px 16px;">
+                    <div class="eis-data-label" style="margin-bottom:7px;">Допуски к управлению ТС</div>
+                    ${renderVUAdmissionBadges(vu.vehicleAdmissions, escapeHtml)}
                 </div>
 
                 ${(vuPhotosVu.length > 0 || vuPhotosExam.length > 0) ? `
@@ -509,6 +521,201 @@ function extractFileNameFromUrl(url) {
 }
 
 // ================================================================
+// ДОБАВЛЕНИЕ ДОПУСКОВ В УЖЕ СОЗДАННОЕ ВУ
+// ================================================================
+
+let vuAdmissionsEdit = {
+    row: null,
+    baseImage: null,
+    entries: [],
+    existingTypes: [],
+    editor: null,
+    redrawToken: 0,
+    previewError: null
+};
+
+async function openAddVUVehicleAdmissions(vuId) {
+    if (!canManageVUAdmissions()) {
+        showToast('У вашей роли нет прав на добавление допусков к ВУ', 'warning');
+        return;
+    }
+    if (blockWrite('добавлять допуски к ВУ')) return;
+
+    const modal = document.getElementById('addVUVehicleAdmissionsModal');
+    if (!modal) return;
+
+    try {
+        showToast('Загружаю удостоверение...', 'info');
+        const { data: row, error } = await supabaseClient
+            .from('military_ids').select('*').eq('id', vuId).single();
+        if (error || !row) throw new Error(error?.message || 'ВУ не найдено');
+        if (!row.photo_url) throw new Error('У этого ВУ нет сохранённого изображения');
+
+        const existing = Array.isArray(row.vehicle_admissions) ? row.vehicle_admissions : [];
+        const existingTypes = existing.map(item => item.type);
+        const available = VU_ADMISSION_TYPES.filter(type => !existingTypes.includes(type.id));
+        if (!available.length) {
+            showToast('Все четыре допуска уже указаны в этом ВУ', 'info');
+            return;
+        }
+
+        const image = await loadVUAdmissionImage(row.photo_url);
+        const canvas = document.getElementById('vaCanvas');
+        const overlay = document.getElementById('vaEditorOverlay');
+        canvas.width = VU_ADMISSION_CANVAS.width;
+        canvas.height = VU_ADMISSION_CANVAS.height;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        drawVUPhotoWithBleed(ctx, image);
+
+        vuAdmissionsEdit = {
+            row,
+            baseImage: image,
+            entries: [],
+            existingTypes,
+            editor: null,
+            redrawToken: 0,
+            previewError: null
+        };
+
+        const fields = document.getElementById('vaAdmissionFields');
+        renderVUAdmissionFields(fields, vuAdmissionsEdit.entries, {
+            existingTypes,
+            onChange: () => redrawVUVehicleAdmissionsPreview(),
+            onSelectSignature: typeId => vuAdmissionsEdit.editor?.select(typeId)
+        });
+
+        vuAdmissionsEdit.editor = bindVUSignatureEditor(
+            canvas,
+            overlay,
+            () => vuAdmissionsEdit.entries,
+            () => redrawVUVehicleAdmissionsPreview()
+        );
+        vuAdmissionsEdit.editor.clear();
+
+        const heading = document.getElementById('vaAdmissionTitle');
+        if (heading) heading.textContent = `Добавление допусков · ${row.vu_number || 'ВУ'}`;
+        const errorEl = document.getElementById('vaAdmissionError');
+        if (errorEl) errorEl.textContent = '';
+        modal.style.display = 'flex';
+        showToast('Удостоверение загружено', 'success');
+    } catch (error) {
+        console.error('[VU admissions] open:', error);
+        showToast('Не удалось открыть допуски: ' + error.message, 'error');
+    }
+}
+
+async function redrawVUVehicleAdmissionsPreview() {
+    const canvas = document.getElementById('vaCanvas');
+    if (!canvas || !vuAdmissionsEdit.baseImage) return;
+    const token = ++vuAdmissionsEdit.redrawToken;
+    vuAdmissionsEdit.previewError = null;
+    const previewCanvas = document.createElement('canvas');
+    previewCanvas.width = canvas.width;
+    previewCanvas.height = canvas.height;
+    const previewCtx = previewCanvas.getContext('2d');
+    previewCtx.fillStyle = '#ffffff';
+    previewCtx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+    drawVUPhotoWithBleed(previewCtx, vuAdmissionsEdit.baseImage);
+
+    try {
+        await drawVUAdmissions(previewCtx, vuAdmissionsEdit.entries);
+        if (token !== vuAdmissionsEdit.redrawToken) return;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(previewCanvas, 0, 0);
+    } catch (error) {
+        console.warn('[VU admissions] preview:', error);
+        if (token === vuAdmissionsEdit.redrawToken) {
+            vuAdmissionsEdit.previewError = error.message || 'Ошибка отрисовки допусков';
+        }
+    }
+    vuAdmissionsEdit.editor?.redraw();
+}
+
+function closeAddVUVehicleAdmissions() {
+    const modal = document.getElementById('addVUVehicleAdmissionsModal');
+    if (modal) modal.style.display = 'none';
+    vuAdmissionsEdit = { row: null, baseImage: null, entries: [], existingTypes: [], editor: null, redrawToken: 0, previewError: null };
+}
+
+async function saveAddVUVehicleAdmissions() {
+    if (!canManageVUAdmissions()) {
+        showToast('У вашей роли нет прав на сохранение допусков к ВУ', 'warning');
+        return;
+    }
+    if (blockWrite('сохранять новые допуски к ВУ')) return;
+    const row = vuAdmissionsEdit.row;
+    if (!row) return;
+
+    const errorEl = document.getElementById('vaAdmissionError');
+    const button = document.getElementById('vaAdmissionSaveBtn');
+    const errors = validateVUAdmissions(vuAdmissionsEdit.entries);
+    if (!vuAdmissionsEdit.entries.length) errors.unshift('Выберите хотя бы один новый допуск.');
+    if (errors.length) {
+        if (errorEl) errorEl.textContent = errors[0];
+        showToast(errors[0], 'warning');
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Сохранение...';
+    if (errorEl) errorEl.textContent = '';
+
+    try {
+        await redrawVUVehicleAdmissionsPreview();
+        if (vuAdmissionsEdit.previewError) throw new Error(vuAdmissionsEdit.previewError);
+        const uploadedAdmissions = await uploadVUAdmissionSignatures(
+            vuAdmissionsEdit.entries, row.vu_number, row.last_name
+        );
+        const newPhotoUrl = await uploadVUCanvasImage(
+            document.getElementById('vaCanvas'), row.vu_number, row.last_name
+        );
+        const oldPhotos = row.photos && typeof row.photos === 'object' ? row.photos : {};
+        const newPhotos = { ...oldPhotos, vu: [newPhotoUrl] };
+        const allAdmissions = [
+            ...(Array.isArray(row.vehicle_admissions) ? row.vehicle_admissions : []),
+            ...uploadedAdmissions
+        ];
+
+        const { error } = await supabaseClient
+            .from('military_ids')
+            .update({
+                photo_url: newPhotoUrl,
+                photos: newPhotos,
+                vehicle_admissions: allAdmissions,
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', row.id);
+        if (error) throw new Error(error.message);
+
+        const { data: after } = await supabaseClient
+            .from('military_ids').select('*').eq('id', row.id).single();
+        if (typeof logUpdate === 'function') {
+            await logUpdate('vu_update', 'military_ids', row.id, row, after || {
+                ...row, photo_url: newPhotoUrl, photos: newPhotos, vehicle_admissions: allAdmissions
+            }, {
+                summary_prefix: `Добавил допуски к ВУ ${row.vu_number || ''}`
+            });
+        }
+
+        closeAddVUVehicleAdmissions();
+        showToast(`Допуски к ВУ ${row.vu_number || ''} добавлены`, 'success');
+        await runVUSearch();
+    } catch (error) {
+        console.error('[VU admissions] save:', error);
+        if (errorEl) errorEl.textContent = error.message || 'Не удалось сохранить изменения';
+        showToast('Не удалось сохранить допуски: ' + error.message, 'error');
+    } finally {
+        button.disabled = false;
+        button.textContent = 'Сохранить изменения ВУ';
+    }
+}
+
+// ================================================================
 // ИНИЦИАЛИЗАЦИЯ
 // ================================================================
 
@@ -533,6 +740,11 @@ document.addEventListener('DOMContentLoaded', function () {
         const editBtn = e.target.closest('[data-action="edit-vu"]');
         if (editBtn) {
             openEditVUModal(editBtn.dataset.id);
+            return;
+        }
+        const admissionsBtn = e.target.closest('[data-action="add-vu-admissions"]');
+        if (admissionsBtn) {
+            openAddVUVehicleAdmissions(admissionsBtn.dataset.id);
             return;
         }
         const delBtn = e.target.closest('[data-action="delete-vu"]');
@@ -561,7 +773,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeEditVUModal();
+        if (e.key === 'Escape') { closeEditVUModal(); closeAddVUVehicleAdmissions(); }
     });
 });
 

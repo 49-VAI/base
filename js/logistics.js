@@ -76,6 +76,49 @@ function formatDaysLeft(days) {
     return `${days} дн.`;
 }
 
+
+// Допуски к технике в таблице ВУ на странице командования ВТО.
+// Данные хранятся в military_ids.vehicle_admissions (JSON-массив).
+const LOG_VU_ADMISSION_LABELS = Object.freeze({
+    ural_4320: 'Урал-4320',
+    kamaz_54901: 'КамАЗ-54901',
+    kamaz_54901_trawl: 'КамАЗ-54901 (трал)',
+    paz_vector_next: 'ПАЗ Вектор NEXT'
+});
+
+function normalizeLogVUAdmissions(value) {
+    let list = value;
+    if (typeof list === 'string') {
+        try { list = JSON.parse(list); } catch (_) { list = []; }
+    }
+    if (!Array.isArray(list)) return [];
+    return list.filter(item => item && typeof item === 'object' && !Array.isArray(item) && item.type);
+}
+
+function formatAdmissionDateLog(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    if (/^\d{2}\.\d{2}\.\d{4}$/.test(raw)) return raw;
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return match ? `${match[3]}.${match[2]}.${match[1]}` : raw;
+}
+
+function renderLogVUAdmissions(value) {
+    const admissions = normalizeLogVUAdmissions(value);
+    if (!admissions.length) {
+        return '<span class="log-vu-admission-empty">Нет допусков</span>';
+    }
+
+    return `<div class="log-vu-admission-list">${admissions.map(item => {
+        const title = LOG_VU_ADMISSION_LABELS[item.type] || String(item.type);
+        const date = formatAdmissionDateLog(item.date);
+        return `<span class="log-vu-admission-pill">
+            <span class="log-vu-admission-name">${escapeHtmlLog(title)}</span>
+            ${date ? `<small class="log-vu-admission-date">${escapeHtmlLog(date)}</small>` : ''}
+        </span>`;
+    }).join('')}</div>`;
+}
+
 function renderAppStatusBadge(status) {
     const s = APP_STATUS_LABELS[status] || APP_STATUS_LABELS.pending;
     return `<span class="eis-vu-status ${s.class}">${s.text}</span>`;
@@ -216,7 +259,7 @@ async function loadVUData() {
     try {
         const { data, error } = await supabaseClient
             .from('military_ids')
-            .select('id, vu_number, rank, last_name, first_name, middle_name, issue_date, expiry_date, issued_by, photo_url, status')
+            .select('id, vu_number, rank, last_name, first_name, middle_name, issue_date, expiry_date, issued_by, photo_url, status, vehicle_admissions')
             .eq('status', 'active')
             .order('expiry_date', { ascending: true });
 
@@ -296,7 +339,7 @@ function renderTable() {
     }
 
     let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
-    html += '<th>№ ВУ</th><th>ФИО</th><th>Звание</th><th>Дата выдачи</th><th>Действительно до</th><th>Осталось</th><th></th>';
+    html += '<th>№ ВУ</th><th>ФИО</th><th>Звание</th><th>Дата выдачи</th><th>Действительно до</th><th>Осталось</th><th>Допуски к технике</th><th></th>'; 
     html += '</tr></thead><tbody>';
 
     logisticsFiltered.forEach(row => {
@@ -341,6 +384,7 @@ function renderTable() {
             <span class="eis-vu-status ${status.class}" style="margin-right:6px;">${status.text}</span>
             <span style="font-size:12px;color:${daysColor};font-weight:600;">${daysText}</span>
         </td>
+        <td data-label="Допуски к технике" class="log-vu-admissions-cell">${renderLogVUAdmissions(row.vehicle_admissions)}</td>
         <td style="display:flex;gap:6px;flex-wrap:wrap;">
             ${photoBtn}
             ${archiveBtn}
