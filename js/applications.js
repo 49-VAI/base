@@ -209,7 +209,7 @@ function renderApplicationsTable() {
             <td data-label="Дата рождения">${a.birth_date ? new Date(a.birth_date + 'T00:00:00').toLocaleDateString('ru-RU') : '—'}</td>
             <td data-label="Звание">${escapeHtmlApp(a.rank || '—')}</td>
             <td data-label="Категории">${escapeHtmlApp(cats)}</td>
-            <td data-label="Допуски к сдаче"><strong>${escapeHtmlApp(getApplicationAdmissionsLabel(a))}</strong></td>
+            <td data-label="Допуски к сдаче">${escapeHtmlApp(getApplicationAdmissionsLabel(a))}</td>
             <td data-label="Подразделение">${escapeHtmlApp(a.unit || '—')}</td>
             <td data-label="Статус">${renderAppStatusBadge(a.status)}</td>
             ${archiveView

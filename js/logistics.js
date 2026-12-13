@@ -490,7 +490,7 @@ function renderMyApplications() {
             <td data-label="Дата рождения">${a.birth_date ? formatDateLog(a.birth_date) : '—'}</td>
             <td data-label="Звание">${escapeHtmlLog(a.rank || '—')}</td>
             <td data-label="Категории">${escapeHtmlLog(cats)}</td>
-            <td data-label="Допуски к сдаче"><strong>${escapeHtmlLog(getRequestedAdmissionsLabelLog(a))}</strong></td>
+            <td data-label="Допуски к сдаче">${escapeHtmlLog(getRequestedAdmissionsLabelLog(a))}</td>
             <td data-label="Подал">${escapeHtmlLog(a.submitted_by_name || '—')}</td>
             <td data-label="Статус">${renderAppStatusBadge(a.status)}</td>
             <td data-label="Примечание">${escapeHtmlLog(note)}</td>
@@ -535,7 +535,7 @@ function renderArchivedApplications() {
             <td data-label="Дата рождения">${a.birth_date ? formatDateLog(a.birth_date) : '—'}</td>
             <td data-label="Звание">${escapeHtmlLog(a.rank || '—')}</td>
             <td data-label="Категории">${escapeHtmlLog(cats)}</td>
-            <td data-label="Допуски к сдаче"><strong>${escapeHtmlLog(getRequestedAdmissionsLabelLog(a))}</strong></td>
+            <td data-label="Допуски к сдаче">${escapeHtmlLog(getRequestedAdmissionsLabelLog(a))}</td>
             <td data-label="Подал">${escapeHtmlLog(a.submitted_by_name || '—')}</td>
             <td data-label="Статус">${renderAppStatusBadge(a.status)}</td>
             <td><button class="eis-btn eis-btn-sm eis-btn-secondary" data-action="detail" data-id="${a.id}">Детали</button></td>
