@@ -1,4 +1,4 @@
-﻿// ================================================================
+// ================================================================
 // СОСТАВ ПОДРАЗДЕЛЕНИЯ — ЕИС ВАИ
 // ================================================================
 
@@ -244,6 +244,9 @@ async function moveStaff(id, delta) {
     const idx = group.findIndex(p => p.id === id);
     const swapIdx = idx + delta;
     if (swapIdx < 0 || swapIdx >= group.length) return;
+    const beforeOrders = new Map(group.map(p => [p.id, Number(p.sort_order) || 0]));
+    const oldIndex = idx + 1;
+    const newIndex = swapIdx + 1;
 
     group.forEach((p, i) => p.sort_order = (i + 1) * 100);
 
@@ -259,9 +262,29 @@ async function moveStaff(id, delta) {
     renderStaff();
 
     try {
-        await Promise.all(group.map(p =>
+        const results = await Promise.all(group.map(p =>
             supabaseClient.from('profiles').update({ sort_order: p.sort_order }).eq('id', p.id)
         ));
+        const failed = results.find(result => result?.error);
+        if (failed?.error) throw failed.error;
+
+        const reorderedPeople = group
+            .filter(p => beforeOrders.get(p.id) !== Number(p.sort_order || 0))
+            .map(p => ({
+                person: p.full_name || p.username,
+                from: beforeOrders.get(p.id),
+                to: Number(p.sort_order || 0)
+            }));
+        if (typeof logAction === 'function' && reorderedPeople.length) {
+            await logAction('staff_reorder', 'profiles', id, {
+                kind: 'update',
+                summary: `Изменил порядок сотрудника ${person.full_name || person.username}: ${oldIndex} → ${newIndex} место в подразделении`,
+                target_fio: person.full_name || person.username,
+                department: person.department,
+                reordered_people: reorderedPeople,
+                changed_count: reorderedPeople.length
+            });
+        }
     } catch (e) { console.warn('Ошибка сохранения порядка:', e); }
 }
 
@@ -627,6 +650,10 @@ async function saveManageStaff() {
                 from: !u.in_staff,
                 to: u.in_staff,
                 person: u.full_name || u.username
+            })),
+            members_changed: updates.map(u => ({
+                person: u.full_name || u.username,
+                action: u.in_staff ? 'Добавлен в состав' : 'Исключён из состава'
             })),
             changed_count: updates.length
         });

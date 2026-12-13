@@ -1,4 +1,4 @@
-﻿// ================================================================
+// ================================================================
 // АДМИН-ПАНЕЛЬ — ЕИС ВАИ
 // ================================================================
 
@@ -13,7 +13,7 @@ async function loadStats() {
     const tables = [
         { key: 'statUsers', table: 'profiles' },
         { key: 'statVU', table: 'military_ids' },
-        { key: 'statExams', table: 'exams' },
+        { key: 'statExams', table: 'exam_blanks' },
         { key: 'statTech', table: 'tech_inspections' },
         { key: 'statProtocols', table: 'protocols' },
         { key: 'statAudit', table: 'audit_log' }
@@ -407,7 +407,7 @@ async function loadAuditLog() {
 
     const { data, error } = await supabaseClient
         .from('audit_log').select('*')
-        .order('created_at', { ascending: false }).limit(500);
+        .order('created_at', { ascending: false }).limit(1000);
 
     if (error) { container.innerHTML = `<div class="eis-no-results">Ошибка: ${escapeHtml(error.message)}</div>`; return; }
     if (!data || data.length === 0) { container.innerHTML = '<div class="eis-no-results">Записей пока нет</div>'; return; }
@@ -449,7 +449,7 @@ function fillAuditFilters() {
 
     const entities = [...new Set(auditFullCache.map(r => r.entity_type).filter(Boolean))].sort();
     entitySel.innerHTML = '<option value="">Все объекты</option>' +
-        entities.map(e => `<option value="${e}">${escapeHtml(e)}</option>`).join('');
+        entities.map(e => `<option value="${escapeHtml(e)}">${escapeHtml(humanizeEntity(e))}</option>`).join('');
 }
 
 function resetAuditFilters() {
@@ -475,6 +475,10 @@ function applyAuditFilters() {
             const haystack = [
                 d.summary, d.vu_number, d.reg_number, d.card_number, d.username,
                 d.plate_number, d.target_username, d.target_fio, d.target_user,
+                d.candidate_fio, d.exam_date, d.subject, d.to_user,
+                JSON.stringify(d.snapshot || {}), JSON.stringify(d.changes || []),
+                JSON.stringify(d.admissions_added || []), JSON.stringify(d.reordered_people || []),
+                r.entity_type, humanizeEntity(r.entity_type), humanizeAction(r.action),
                 r._profile?.full_name, r._profile?.username
             ].filter(Boolean).join(' ').toLowerCase();
             if (!haystack.includes(q)) return false;
@@ -497,7 +501,7 @@ function renderAuditTable() {
     auditLogCache = auditFilteredCache;
 
     let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
-    html += '<th>Время</th><th>Кто</th><th>Что сделал</th><th></th>';
+    html += '<th>Время</th><th>Кто</th><th>Раздел</th><th>Что сделал</th><th></th>';
     html += '</tr></thead><tbody>';
 
     auditFilteredCache.forEach((row, index) => {
@@ -513,15 +517,17 @@ function renderAuditTable() {
             })
             : '—';
 
-        const summary = row.details?.summary || '—';
+        const summary = row.details?.summary || 'Подробности не указаны';
         const action = humanizeAction(row.action);
+        const entity = humanizeEntity(row.entity_type);
 
         html += `<tr>
-            <td class="eis-audit-time">${time}</td>
+            <td class="eis-audit-time">${escapeHtml(time)}</td>
             <td>
                 <div style="font-weight:600;font-size:13px;">${escapeHtml(userName)}</div>
                 <div style="font-size:11px;color:#888;margin-top:2px;">${escapeHtml(p.position || '')}</div>
             </td>
+            <td><span style="font-size:12px;">${escapeHtml(entity)}</span></td>
             <td>
                 <div style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:2px;">${escapeHtml(action)}</div>
                 <div style="font-size:13px;line-height:1.4;">${escapeHtml(summary)}</div>
@@ -536,33 +542,80 @@ function renderAuditTable() {
     container.innerHTML = html;
 }
 
+function humanizeEntity(entity) {
+    const map = {
+        auth: 'Авторизация',
+        profiles: 'Пользователи и личные дела',
+        military_ids: 'Военные удостоверения',
+        vu_applications: 'Заявки на ВУ',
+        archive_requests: 'Запросы на архивирование ВУ',
+        exam_blanks: 'Экзаменационные бланки',
+        exams: 'Экзамены',
+        protocols: 'Протоколы и постановления',
+        tech_inspections: 'Карты технического осмотра',
+        tech_appointments: 'Записи на технический осмотр',
+        vehicles: 'Реестр транспортных средств',
+        messages: 'Почтовые сообщения'
+    };
+    return map[entity] || (entity ? String(entity).replace(/_/g, ' ') : 'Другое');
+}
+
 function humanizeAction(action) {
     const map = {
-        'vu_create': 'Создание ВУ',
-        'vu_update': 'Редактирование ВУ',
-        'vu_status_change': 'Смена статуса ВУ',
-        'vu_delete': 'Удаление ВУ',
-        'exam_create': 'Создание экзамена',
-        'tech_create': 'Создание ТО',
-        'tech_update': 'Редактирование ТО',
-        'tech_delete': 'Удаление ТО',
-        'vehicle_create': 'Добавление ТС',
-        'vehicle_update': 'Редактирование ТС',
-        'vehicle_delete': 'Удаление ТС',
-        'protocol_create': 'Создание протокола',
-        'protocol_update': 'Редактирование протокола',
-        'protocol_delete': 'Удаление протокола',
-        'staff_update': 'Изменение личного дела',
-        'staff_manage': 'Управление составом',
-        'admin_user_create': 'Создание пользователя',
-        'admin_user_update': 'Редактирование пользователя',
-        'admin_user_delete': 'Удаление пользователя',
-        'admin_role_change': 'Смена роли',
-        'admin_password_reset': 'Сброс пароля',
-        'tech_appointment_create': 'Запись на ТО',
-        'tech_appointment_delete': 'Отмена записи на ТО'
+        auth_login: 'Вход в систему',
+        auth_logout: 'Выход из системы',
+        auth_password_change: 'Смена собственного пароля',
+
+        vu_create: 'Создание ВУ',
+        vu_update: 'Редактирование ВУ',
+        vu_status_change: 'Смена статуса ВУ',
+        vu_delete: 'Удаление ВУ',
+        vu_admission_add: 'Добавление допусков к ВУ',
+        vu_archive_request_create: 'Запрос на архивирование ВУ',
+        vu_archive_request_approved: 'Одобрение архивирования ВУ',
+        vu_archive_request_rejected: 'Отклонение архивирования ВУ',
+        vu_archive_approved: 'Одобрение архивирования ВУ',
+        vu_archive_rejected: 'Отклонение архивирования ВУ',
+
+        vu_application_create: 'Создание заявки на ВУ',
+        vu_application_status: 'Изменение статуса заявки на ВУ',
+        vu_application_archive: 'Архивирование заявки на ВУ',
+        vu_application_restore: 'Возврат заявки из архива',
+        vu_application_delete: 'Удаление заявки на ВУ',
+        vu_application_cancel: 'Отмена собственной заявки на ВУ',
+
+        exam_create: 'Создание экзаменационного бланка',
+        exam_update: 'Редактирование экзаменационного бланка',
+        exam_delete: 'Удаление экзаменационного бланка',
+
+        tech_create: 'Создание карты ТО',
+        tech_update: 'Редактирование карты ТО',
+        tech_delete: 'Удаление карты ТО',
+        tech_appointment_create: 'Запись ТС на ТО',
+        tech_appointment_delete: 'Отмена записи на ТО',
+        vehicle_create: 'Добавление ТС в реестр',
+        vehicle_update: 'Редактирование ТС в реестре',
+        vehicle_delete: 'Удаление ТС из реестра',
+
+        protocol_create: 'Создание протокола',
+        protocol_update: 'Редактирование протокола',
+        protocol_delete: 'Удаление протокола',
+        protocol_status_change: 'Изменение статуса протокола',
+        resolution_create: 'Создание постановления',
+
+        staff_update: 'Изменение личного дела',
+        staff_manage: 'Изменение состава подразделения',
+        staff_reorder: 'Изменение порядка сотрудников',
+
+        mail_send: 'Отправка письма',
+        admin_user_create: 'Создание пользователя',
+        admin_user_update: 'Редактирование пользователя',
+        admin_user_delete: 'Удаление пользователя',
+        admin_role_change: 'Смена роли пользователя',
+        admin_password_reset: 'Сброс пароля пользователя'
     };
-    return map[action] || action;
+    if (map[action]) return map[action];
+    return action ? String(action).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : 'Действие';
 }
 
 // ================================================================
@@ -593,7 +646,7 @@ function openAuditDetailModal(index) {
     document.getElementById('adFields').innerHTML = `
         <div class="eis-audit-detail-row">
             <div class="eis-audit-detail-label">Что сделал</div>
-            <div class="eis-audit-detail-value" style="font-size:14px;">${escapeHtml(d.summary || '—')}</div>
+            <div class="eis-audit-detail-value" style="font-size:14px;">${escapeHtml(d.summary || humanizeAction(row.action))}</div>
         </div>
         <div class="eis-audit-detail-row">
             <div class="eis-audit-detail-label">Кто</div>
@@ -602,6 +655,14 @@ function openAuditDetailModal(index) {
         <div class="eis-audit-detail-row">
             <div class="eis-audit-detail-label">Когда</div>
             <div class="eis-audit-detail-value">${escapeHtml(timeFull)}</div>
+        </div>
+        <div class="eis-audit-detail-row">
+            <div class="eis-audit-detail-label">Раздел</div>
+            <div class="eis-audit-detail-value">${escapeHtml(humanizeEntity(row.entity_type))}</div>
+        </div>
+        <div class="eis-audit-detail-row">
+            <div class="eis-audit-detail-label">ID записи</div>
+            <div class="eis-audit-detail-value">${escapeHtml(row.entity_id || '—')}</div>
         </div>
     `;
 
@@ -635,7 +696,14 @@ function openAuditDetailModal(index) {
         `<pre>${escapeHtml(JSON.stringify(row.details || {}, null, 2))}</pre>`;
     document.getElementById('adDetails').style.display = 'none';
     document.getElementById('adRawToggle').textContent = '▶';
-    document.getElementById('adExtraSection').style.display = 'none';
+    const extraHtml = buildAuditExtraDetails(d);
+    const extraSection = document.getElementById('adExtraSection');
+    if (extraHtml) {
+        document.getElementById('adExtra').innerHTML = extraHtml;
+        extraSection.style.display = '';
+    } else {
+        extraSection.style.display = 'none';
+    }
 
     document.getElementById('adCopyBtn').onclick = () => {
         navigator.clipboard.writeText(JSON.stringify(row, null, 2)).then(
@@ -647,13 +715,51 @@ function openAuditDetailModal(index) {
     modal.style.display = 'flex';
 }
 
+function buildAuditExtraDetails(details) {
+    const excluded = new Set([
+        'kind', 'summary', 'changes', 'changed_count', 'snapshot', '_meta',
+        'summary_prefix'
+    ]);
+    const entries = Object.entries(details || {}).filter(([key, value]) =>
+        !excluded.has(key) && value !== null && value !== undefined && value !== ''
+    );
+    if (!entries.length) return '';
+
+    const format = (key, value) => {
+        if (key === 'admissions_added' || key === 'vehicle_admissions') return humanValue('vehicle_admissions', value);
+        if (Array.isArray(value)) {
+            return value.map(item => {
+                if (item && typeof item === 'object') {
+                    const person = item.person || item.full_name || item.username || '';
+                    if (item.action) return `${person || 'Сотрудник'} — ${item.action}`;
+                    const from = item.from !== undefined ? `: ${humanValue('sort_order', item.from)} → ${humanValue('sort_order', item.to)}` : '';
+                    return `${person || JSON.stringify(item)}${from}`;
+                }
+                return String(item);
+            }).join('; ');
+        }
+        if (typeof value === 'object') return JSON.stringify(value);
+        return humanValue(key, value);
+    };
+
+    let html = '<div class="eis-audit-detail-json"><table class="eis-audit-changes-table"><tbody>';
+    entries.forEach(([key, value]) => {
+        html += `<tr><td class="eis-audit-field-name">${escapeHtml(fieldLabel(key))}</td><td>${escapeHtml(format(key, value))}</td></tr>`;
+    });
+    html += '</tbody></table></div>';
+    return html;
+}
+
 function buildChangesTable(changes) {
     let html = '<table class="eis-audit-changes-table"><thead><tr>';
     html += '<th>Поле</th><th>Было</th><th>Стало</th></tr></thead><tbody>';
 
     changes.forEach(c => {
+        const fieldTitle = c.person
+            ? `${fieldLabel(c.field)} — ${c.person}`
+            : fieldLabel(c.field);
         html += `<tr>
-            <td class="eis-audit-field-name">${escapeHtml(fieldLabel(c.field))}</td>
+            <td class="eis-audit-field-name">${escapeHtml(fieldTitle)}</td>
             <td><span class="eis-audit-old">${escapeHtml(humanValue(c.field, c.from))}</span></td>
             <td><span class="eis-audit-new">${escapeHtml(humanValue(c.field, c.to))}</span></td>
         </tr>`;

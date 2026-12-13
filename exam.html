@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Экзамен — ЕИС ВАИ</title>
     <link rel="icon" type="image/png" href="images/favicon.png">
-    <link rel="stylesheet" href="css/style.css?v=20261208-examfix2">
+    <link rel="stylesheet" href="css/style.css?v=20261213-requested-admission-folders2">
 </head>
 <body>
     <div class="eis-wrapper">
@@ -46,6 +46,20 @@
                             <div class="eis-form-group">
                                 <label class="eis-form-label">Тип трансмиссии</label>
                                 <input type="text" class="eis-input" id="examTransmission" value="Механика" oninput="generateExam()">
+                            </div>
+                        </div>
+
+                        <div class="eis-form-row">
+                            <div class="eis-form-group" style="max-width:520px;">
+                                <label class="eis-form-label">Допуск, на который сдаёт кандидат</label>
+                                <select class="eis-select" id="examAdmissionType">
+                                    <option value="">Не указан</option>
+                                    <option value="ural_4320">Урал-4320</option>
+                                    <option value="kamaz_54901">КамАЗ-54901</option>
+                                    <option value="kamaz_54901_trawl">КамАЗ-54901 (трал)</option>
+                                    <option value="paz_vector_next">ПАЗ Вектор NEXT</option>
+                                </select>
+                                <small style="display:block;color:#7a8490;margin-top:5px;">При заполнении из заявки поле подставляется автоматически. Категория ТС выше остаётся отдельной.</small>
                             </div>
                         </div>
 
@@ -208,6 +222,6 @@
     <script src="js/guard.js"></script>
     <script src="js/main.js"></script>
     <script src="js/signatures.js"></script>
-    <script src="js/exam.js?v=20261208-examfix2"></script>
+    <script src="js/exam.js?v=20261213-manual-application-status3"></script>
 </body>
 </html>

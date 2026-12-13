@@ -881,7 +881,10 @@ async function approveArchiveRequest(requestId) {
             kind: 'update',
             summary: `Одобрил архивирование ВУ ${req.vu_number || ''} (${req.fio || ''})`,
             changes: [{ field: 'status', from: 'active', to: 'archived' }],
-            changed_count: 1
+            changed_count: 1,
+            archive_request_id: requestId,
+            vu_number: req.vu_number || null,
+            target_fio: req.fio || null
         });
 
         showToast(`ВУ ${req.vu_number || ''} перенесён в архив`, 'success');
@@ -919,7 +922,10 @@ async function rejectArchiveRequest(requestId) {
 
         await logAction('vu_archive_rejected', 'military_ids', req.vu_id, {
             kind: 'update',
-            summary: `Отклонил архивирование ВУ ${req.vu_number || ''} (${req.fio || ''})`
+            summary: `Отклонил запрос на архивирование ВУ ${req.vu_number || ''} (${req.fio || ''})`,
+            archive_request_id: requestId,
+            vu_number: req.vu_number || null,
+            target_fio: req.fio || null
         });
 
         showToast('Запрос отклонён', 'info');

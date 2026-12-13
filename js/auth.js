@@ -1,4 +1,4 @@
-﻿// ================================================================
+// ================================================================
 // АВТОРИЗАЦИЯ + ЖУРНАЛИРОВАНИЕ — ЕИС ВАИ
 // ================================================================
 
@@ -7,6 +7,12 @@ async function signIn(username, password) {
     const email = usernameToEmail(username);
     const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
     if (error) return { success: false, error: error.message };
+    if (typeof logAction === 'function') {
+        await logAction('auth_login', 'auth', data?.user?.id || null, {
+            kind: 'event', summary: `Вошёл в систему под логином ${String(username).trim()}`,
+            username: String(username).trim(), entry_point: 'main'
+        });
+    }
     return { success: true, data };
 }
 
@@ -15,6 +21,11 @@ function usernameToEmail(username) {
 }
 
 async function signOut() {
+    if (typeof logAction === 'function') {
+        await logAction('auth_logout', 'auth', window.currentUser?.id || null, {
+            kind: 'event', summary: 'Вышел из системы', entry_point: window.location.pathname
+        });
+    }
     const { error } = await supabaseClient.auth.signOut();
     if (error) console.error('Ошибка выхода:', error);
     window.location.href = 'login.html';
@@ -22,6 +33,11 @@ async function signOut() {
 
 async function changePassword(newPassword) {
     const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+    if (!error && typeof logAction === 'function') {
+        await logAction('auth_password_change', 'profiles', window.currentUser?.id || null, {
+            kind: 'event', summary: 'Изменил собственный пароль'
+        });
+    }
     return { success: !error, error: error?.message };
 }
 
@@ -72,6 +88,39 @@ const FIELD_LABELS = {
     plate_number: 'гос. номер ТС',
     make_model: 'марка, модель',
     notes: 'примечание',
+
+    // Заявки на ВУ и архивирование
+    birth_date: 'дата рождения', open_categories: 'открытые категории',
+    requested_admission: 'запрошенный допуск', requested_admissions: 'запрошенные допуски', vu_id: 'связанное ВУ',
+    vu_number: 'номер ВУ', unit: 'подразделение', service_type: 'вид службы',
+    is_archived: 'нахождение в архиве', archived_at: 'дата архивирования',
+    archived_by_name: 'кто поместил в архив', status_notes: 'примечание к статусу',
+    submitted_by_name: 'кто подал заявку',
+    vehicle_admissions: 'допуски к управлению ТС',
+
+    // Экзамены
+    exam_date: 'дата экзамена', exam_time: 'время экзамена',
+    transmission: 'трансмиссия', examiner: 'экзаменатор',
+    examiner_comment: 'комментарий экзаменатора', total_points: 'штрафные баллы',
+    admission_type: 'допуск, по которому сдавал кандидат', folder_name: 'папка экзаменов',
+    result: 'результат экзамена', application_id: 'связанная заявка',
+    vehicle_model: 'модель ТС', exam_date: 'дата экзамена',
+
+    // Архивные запросы и планирование ТО
+    requested_by_name: 'кто запросил архивирование', reviewed_by_name: 'кто рассмотрел запрос',
+    reviewed_at: 'дата рассмотрения', scheduled_date: 'дата записи на ТО',
+    scheduled_time: 'время записи на ТО',
+    previous_id: 'предыдущая версия', is_current: 'текущая версия',
+    from_site: 'отправитель', to_site: 'получатель', to_user: 'адресат',
+    subject: 'тема письма', attachments: 'вложения',
+    target_fio: 'ФИО сотрудника', target_user: 'учётная запись',
+    target_username: 'логин пользователя', candidate_fio: 'ФИО кандидата',
+    admissions_added: 'Добавленные допуски', archive_request_id: 'ID запроса архивирования',
+    department: 'подразделение', target_site: 'сайт-получатель',
+    attachments_count: 'количество вложений', entry_point: 'точка входа',
+    reordered_people: 'изменённый порядок сотрудников',
+    members_changed: 'Изменения состава подразделения',
+    pdf_changed: 'Изменение файла личного дела',
 };
 
 function fieldLabel(key) { return FIELD_LABELS[key] || key; }
@@ -79,8 +128,42 @@ function fieldLabel(key) { return FIELD_LABELS[key] || key; }
 // ================================================================
 // ЧЕЛОВЕЧЕСКИЕ ПРЕОБРАЗОВАНИЯ ЗНАЧЕНИЙ
 // ================================================================
+const AUDIT_ADMISSION_LABELS = Object.freeze({
+    ural_4320: 'Урал-4320',
+    kamaz_54901: 'КамАЗ-54901',
+    kamaz_54901_trawl: 'КамАЗ-54901 (трал)',
+    paz_vector_next: 'ПАЗ Вектор NEXT'
+});
+
+function formatAuditAdmissions(value) {
+    let list = value;
+    if (typeof list === 'string') {
+        try { list = JSON.parse(list); } catch (_) { return list; }
+    }
+    if (!Array.isArray(list)) return 'Нет допусков';
+    if (!list.length) return 'Нет допусков';
+    return list.map(item => {
+        if (typeof item === 'string') return AUDIT_ADMISSION_LABELS[item] || item;
+        if (!item || typeof item !== 'object') return String(item ?? '');
+        const title = AUDIT_ADMISSION_LABELS[item.type] || item.type || 'Неизвестная техника';
+        const date = item.date ? ` — ${humanValue('date', item.date)}` : '';
+        return `${title}${date}`;
+    }).join('; ');
+}
+
 function humanValue(key, value) {
     if (value === null || value === undefined || value === '') return '—';
+    if (key === 'is_archived') return value ? 'В архиве' : 'Не в архиве';
+    if (key === 'vehicle_admissions' || key === 'requested_admissions') return formatAuditAdmissions(value);
+    if (key === 'requested_admission' || key === 'admission_type') {
+        return AUDIT_ADMISSION_LABELS[value] || value;
+    }
+    if (key === 'service_type') {
+        return ({ srochnaya: 'Срочная', kontraktnaya: 'Контрактная' })[value] || value;
+    }
+    if (key === 'result') {
+        return ({ passed: 'Сдал', failed: 'Не сдал' })[value] || value;
+    }
     if (value === true) return 'Да';
     if (value === false) return 'Нет';
 
@@ -97,7 +180,15 @@ function humanValue(key, value) {
         };
         return map[value] || value;
     }
-    if (key === 'status') return value === 'active' ? 'Активен' : value === 'archived' ? 'В архиве' : value;
+    if (key === 'status') {
+        const statuses = {
+            active: 'Активен', archived: 'В архиве', pending: 'Ожидает',
+            conducted: 'Проведено', passed: 'Сдал', failed: 'Не сдал',
+            cancelled: 'Отменено', approved: 'Одобрено', rejected: 'Отклонено',
+            planned: 'Запланировано', completed: 'Завершено', paid: 'Погашен'
+        };
+        return statuses[value] || value;
+    }
     if (key === 'conclusion') return value === 'possible' ? 'Возможно' : value === 'impossible' ? 'Невозможно' : value;
     if (key === 'check_type') return value === 'primary' ? 'Первичная' : value === 'secondary' ? 'Вторичная' : value;
     if (key === 'in_staff') return value ? 'Да' : 'Нет';
@@ -110,9 +201,13 @@ function humanValue(key, value) {
 // ГЕНЕРАЦИЯ ЧЕЛОВЕЧЕСКОЙ ФРАЗЫ
 // ================================================================
 const AUDIT_SKIP_FIELDS = new Set([
-    'id', 'created_at', 'updated_at', 'created_by',
-    'photo_url', 'photo_url_2', 'photos',
-    'personal_file_url', 'createdAt'
+    'id', 'created_at', 'updated_at', 'created_by', 'updated_by',
+    'photo_url', 'photo_url_2', 'photos', 'resolution_photo_url',
+    'personal_file_url', 'createdAt',
+    // Бинарные/технические данные не дублируем в журнале.
+    'page1_path', 'page2_path', 'skills', 'errors', 'form_data',
+    'signatureDataUrl', 'signatureUrl', 'signatureFile', 'signature_url',
+    'signature_path', 'signature_data_url', 'resolution_data', 'vehicle_admissions'
 ]);
 
 function computeChanges(before, after, extraSkip = []) {
@@ -145,8 +240,10 @@ function humanizeChanges(changes) {
         const label = fieldLabel(c.field);
         const from = humanValue(c.field, c.from);
         const to = humanValue(c.field, c.to);
-        if (!c.from && c.to) return `${label} → ${to}`;
-        if (c.from && !c.to) return `${label}: было «${from}», стёрли`;
+        const hasFrom = c.from !== null && c.from !== undefined && c.from !== '';
+        const hasTo = c.to !== null && c.to !== undefined && c.to !== '';
+        if (!hasFrom && hasTo) return `${label} → ${to}`;
+        if (hasFrom && !hasTo) return `${label}: было «${from}», значение удалено`;
         return `${label}: «${from}» → «${to}»`;
     }).join('; ');
 }
@@ -201,14 +298,18 @@ async function logCreate(action, entityType, entityId, createdObject, summary) {
 // Обновление — пишем что изменилось и как
 async function logUpdate(action, entityType, entityId, before, after, extra = {}) {
     const changes = computeChanges(before, after);
-    const summary = humanizeChanges(changes);
+    const changeSummary = humanizeChanges(changes);
+    const { summary_prefix: summaryPrefix, ...extraDetails } = extra || {};
+    const summary = summaryPrefix
+        ? (changes.length ? `${summaryPrefix}: ${changeSummary}` : summaryPrefix)
+        : changeSummary;
 
     return logAction(action, entityType, entityId, {
         kind: 'update',
-        summary: summary,
-        changes: changes,
+        summary,
+        changes,
         changed_count: changes.length,
-        ...extra
+        ...extraDetails
     });
 }
 
@@ -226,9 +327,13 @@ function pickSnapshot(obj) {
     if (!obj || typeof obj !== 'object') return null;
     const out = {};
     Object.keys(obj).forEach(k => {
-        if (AUDIT_SKIP_FIELDS.has(k)) return;
         const v = obj[k];
         if (v === null || v === undefined || v === '') return;
+        if (k === 'vehicle_admissions' && Array.isArray(v)) {
+            out[k] = v.map(item => ({ type: item?.type || '', date: item?.date || '' }));
+            return;
+        }
+        if (AUDIT_SKIP_FIELDS.has(k)) return;
         out[k] = v;
     });
     return out;
@@ -256,6 +361,17 @@ function describeCreate(entityType, obj) {
     if (entityType === 'profiles') {
         return `Создал пользователя ${obj.username || '—'} (${obj.full_name || ''})`;
     }
+    if (entityType === 'exam_blanks') {
+        const fio = [obj.last_name, obj.first_name, obj.middle_name].filter(Boolean).join(' ');
+        return `Сохранил экзаменационный бланк ${fio || 'без ФИО'} от ${humanValue('exam_date', obj.exam_date)}`;
+    }
+    if (entityType === 'vu_applications') {
+        const fio = [obj.last_name, obj.first_name, obj.middle_name].filter(Boolean).join(' ');
+        return `Подал заявку на ВУ для ${fio || 'неизвестного кандидата'}`;
+    }
+    if (entityType === 'archive_requests') {
+        return `Отправил запрос на архивирование ВУ ${obj.vu_number || '—'}`;
+    }
     return 'Создана запись';
 }
 
@@ -279,6 +395,17 @@ function describeDelete(entityType, obj) {
     }
     if (entityType === 'profiles') {
         return `Удалил пользователя ${obj.username || '—'}`;
+    }
+    if (entityType === 'exam_blanks') {
+        const fio = [obj.last_name, obj.first_name, obj.middle_name].filter(Boolean).join(' ');
+        return `Удалил экзаменационный бланк ${fio || 'без ФИО'} от ${humanValue('exam_date', obj.exam_date)}`;
+    }
+    if (entityType === 'vu_applications') {
+        const fio = [obj.last_name, obj.first_name, obj.middle_name].filter(Boolean).join(' ');
+        return `Удалил заявку на ВУ ${fio || 'без ФИО'}`;
+    }
+    if (entityType === 'archive_requests') {
+        return `Удалил запрос на архивирование ВУ ${obj.vu_number || '—'}`;
     }
     return 'Удалена запись';
 }

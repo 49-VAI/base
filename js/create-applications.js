@@ -1,4 +1,4 @@
-﻿// ================================================================
+// ================================================================
 // СОЗДАНИЕ ВУ — подстановка из заявки
 // ================================================================
 
@@ -23,6 +23,28 @@ function escapeHtmlCA(str) {
     if (str === null || str === undefined) return '';
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+const CREATE_APP_ADMISSION_LABELS = {
+    ural_4320: 'Урал-4320',
+    kamaz_54901: 'КамАЗ-54901',
+    kamaz_54901_trawl: 'КамАЗ-54901 (трал)',
+    paz_vector_next: 'ПАЗ Вектор NEXT'
+};
+
+function getCreateAppAdmissions(app) {
+    let values = app?.requested_admissions;
+    if (typeof values === 'string') {
+        try { values = JSON.parse(values); } catch (_) { values = [values]; }
+    }
+    if (!Array.isArray(values) || !values.length) values = app?.requested_admission ? [app.requested_admission] : [];
+    return [...new Set(values.map(value => String(value || '').trim()))]
+        .filter(value => Object.prototype.hasOwnProperty.call(CREATE_APP_ADMISSION_LABELS, value));
+}
+
+function getCreateAppAdmissionsLabel(app) {
+    const values = getCreateAppAdmissions(app);
+    return values.length ? values.map(value => CREATE_APP_ADMISSION_LABELS[value]).join(', ') : 'не выбраны';
 }
 
 async function openApplicationPicker() {
@@ -63,11 +85,11 @@ function renderApplicationPickerList() {
 
     const filtered = applicationPickerCache.filter(a => {
         // Архивные заявки остаются доступными для просмотра в архиве, но не подставляются при создании ВУ.
-        if (a.is_archived) return false;
+        if (a.is_archived || (a.vu_id && a.status !== 'passed')) return false;
         if (status && a.status !== status) return false;
         if (q) {
             const fio = [a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' ');
-            const hay = [fio, a.unit, a.rank].filter(Boolean).join(' ').toLowerCase();
+            const hay = [fio, a.unit, a.rank, getCreateAppAdmissionsLabel(a)].filter(Boolean).join(' ').toLowerCase();
             if (!hay.includes(q)) return false;
         }
         return true;
@@ -111,17 +133,36 @@ function renderApplicationPickerList() {
                 </div>
                 <div class="eis-manage-row-sub">
                     ${escapeHtmlCA(a.rank || '—')} · Категории: ${escapeHtmlCA(cats)}
+                    · Допуски: ${escapeHtmlCA(getCreateAppAdmissionsLabel(a))}
                     ${a.unit ? ' · ' + escapeHtmlCA(a.unit) : ''}
                     ${a.vu_number ? ' · ВУ: ' + escapeHtmlCA(a.vu_number) : ''}
+                    ${a.vu_id ? ' · Допуск будет добавлен в существующее ВУ' : ''}
                 </div>
             </div>
         </div>`;
     }).join('');
 }
 
-function applyApplicationToForm(id) {
+async function applyApplicationToForm(id) {
     const app = applicationPickerCache.find(a => a.id === id);
     if (!app) { showToast('Заявка не найдена', 'error'); return; }
+    if (app.status !== 'passed') {
+        showToast('Выдать ВУ или добавить допуск по заявке можно только после успешной сдачи экзамена', 'warning');
+        return;
+    }
+
+    if (typeof window.resolveApplicationExistingVU === 'function') {
+        try {
+            const handled = await window.resolveApplicationExistingVU(app);
+            if (handled) return;
+        } catch (error) {
+            showToast('Не удалось найти или открыть существующее ВУ: ' + (error.message || error), 'error');
+            return;
+        }
+    } else if (app.vu_id) {
+        showToast('Не загружен модуль добавления допусков к ВУ', 'error');
+        return;
+    }
 
     const setVal = (fid, v) => {
         const el = document.getElementById(fid);
@@ -152,16 +193,40 @@ function applyApplicationToForm(id) {
     const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     setVal('createIssueDate', iso);
 
-    // Запоминаем, из какой заявки подставлены данные
+    // Запоминаем, из какой заявки подставлены данные.
     window._appliedApplication = app;
+    const linkedLabel = document.getElementById('createApplicationLinkedLabel');
+    const clearButton = document.getElementById('clearCreateApplicationBtn');
+    const requestedAdmissions = getCreateAppAdmissions(app);
+    const admissionLabel = getCreateAppAdmissionsLabel(app);
+    if (linkedLabel) linkedLabel.textContent = `Заявка: ${[app.last_name, app.first_name].filter(Boolean).join(' ')} · допуски: ${admissionLabel}`;
+    if (clearButton) clearButton.style.display = '';
+    if (typeof window.setCreateVUAdmissionFromApplication === 'function') {
+        window.setCreateVUAdmissionFromApplication(requestedAdmissions, iso);
+    } else if (typeof generateVU === 'function') {
+        generateVU();
+    }
 
     closeApplicationPicker();
     if (typeof generateVU === 'function') generateVU();
 
-    showToast(`Данные из заявки ${app.last_name} ${app.first_name} подставлены`, 'success');
+    showToast(`Данные из заявки ${app.last_name} ${app.first_name} подставлены (допуски: ${admissionLabel})`, 'success');
+}
+
+function clearAppliedApplication() {
+    window._appliedApplication = null;
+    const linkedLabel = document.getElementById('createApplicationLinkedLabel');
+    const clearButton = document.getElementById('clearCreateApplicationBtn');
+    if (linkedLabel) linkedLabel.textContent = 'Заявка не выбрана';
+    if (clearButton) clearButton.style.display = 'none';
+    if (typeof window.setCreateVUAdmissionFromApplication === 'function') {
+        window.setCreateVUAdmissionFromApplication(null);
+    }
+    showToast('Связь с заявкой сброшена', 'info');
 }
 
 window.openApplicationPicker = openApplicationPicker;
 window.closeApplicationPicker = closeApplicationPicker;
 window.renderApplicationPickerList = renderApplicationPickerList;
 window.applyApplicationToForm = applyApplicationToForm;
+window.clearAppliedApplication = clearAppliedApplication;

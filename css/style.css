@@ -5920,6 +5920,12 @@ textarea {
     cursor: pointer;
     transition: background .15s ease, border-color .15s ease, color .15s ease;
 }
+.exam-registry-action-folder {
+    color: #526b88;
+    border-color: #d7e1ed;
+    background: #f5f8fc;
+}
+.exam-registry-action-folder:hover { color: #315779; border-color: #bfd0e2; background: #eaf1f8; }
 .exam-registry-action-view {
     color: #4d5b50;
     border-color: #dce4de;
@@ -6246,3 +6252,145 @@ textarea {
         padding: 14px;
     }
 }
+
+/* ========== ПАПКИ РЕЕСТРА ЭКЗАМЕНОВ ========== */
+.exam-folders-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.exam-folder-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 6px 11px;
+    border: 1px solid var(--eis-border);
+    border-radius: 18px;
+    color: var(--eis-text-secondary);
+    background: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.exam-folder-chip span {
+    min-width: 20px;
+    padding: 2px 6px;
+    border-radius: 10px;
+    color: #647166;
+    background: #eff3f0;
+    font-size: 10px;
+    text-align: center;
+}
+.exam-folder-chip:hover,
+.exam-folder-chip.active {
+    color: #176b32;
+    border-color: #b8d7bf;
+    background: #edf7ef;
+}
+.exam-folder-actions {
+    padding: 13px;
+    border: 1px solid #e6ebe7;
+    border-radius: 8px;
+    background: #fafcfb;
+}
+.exam-folder-selection-label {
+    margin-bottom: 9px;
+    color: var(--eis-text-secondary);
+    font-size: 12px;
+}
+.exam-folder-action-controls {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) auto minmax(170px, .8fr) auto auto;
+    gap: 8px;
+    align-items: center;
+}
+.exam-folder-action-controls .eis-btn,
+.exam-folder-action-controls .eis-select,
+.exam-folder-action-controls .eis-input {
+    min-width: 0;
+}
+.exam-folder-action-controls .eis-btn:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+}
+.exam-folder-summary {
+    margin-top: 14px;
+}
+.exam-folder-summary-hint {
+    padding: 10px 12px;
+    border-radius: 6px;
+    color: var(--eis-text-secondary);
+    background: #f7f9f7;
+    font-size: 12px;
+}
+.exam-folder-summary-title {
+    margin-bottom: 8px;
+    color: var(--eis-text);
+    font-size: 13px;
+    font-weight: 700;
+}
+.exam-folder-summary-table {
+    font-size: 12px;
+}
+.exam-card-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+    color: var(--eis-text-secondary);
+    font-size: 10px;
+    cursor: pointer;
+}
+.exam-card-select input {
+    width: 15px;
+    height: 15px;
+    accent-color: #278044;
+    cursor: pointer;
+}
+.exam-registry-card.is-selected {
+    border-color: #78b58a;
+    box-shadow: 0 0 0 2px rgba(39, 128, 68, .10);
+}
+.exam-card-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 16px 12px;
+}
+.exam-admission-tag,
+.exam-folder-tag {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 4px 8px;
+    border: 1px solid #e0e8e1;
+    border-radius: 5px;
+    color: #42604a;
+    background: #f5faf6;
+    font-size: 10px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.exam-folder-tag {
+    color: #6b6376;
+    border-color: #e8e2ed;
+    background: #faf8fc;
+}
+@media (max-width: 900px) {
+    .exam-folder-action-controls {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .exam-folder-action-controls .eis-btn {
+        width: 100%;
+    }
+}
+@media (max-width: 520px) {
+    .exam-folder-action-controls {
+        grid-template-columns: 1fr;
+    }
+}
+
+#existingVUDecisionModal { z-index: 2100; }

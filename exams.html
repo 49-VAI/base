@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Экзамены — ЕИС ВАИ</title>
     <link rel="icon" type="image/png" href="images/favicon.png">
-    <link rel="stylesheet" href="css/style.css?v=20261208-examfix2">
+    <link rel="stylesheet" href="css/style.css?v=20261213-exam-folders-only5">
 </head>
 <body>
     <div class="eis-wrapper">
@@ -43,6 +43,12 @@
                         </div>
                     </div>
                 </div>
+                <div class="eis-panel" id="examFoldersPanel">
+                    <div class="eis-panel-body">
+                        <div id="examFoldersToolbar" class="exam-folders-toolbar"></div>
+                    </div>
+                </div>
+
                 <div class="eis-panel">
                     <div class="eis-panel-header">
                         <span class="eis-panel-title">Сохранённые бланки</span>
@@ -81,6 +87,34 @@
         </div>
     </div>
 
+    <div class="eis-modal-form" id="examFolderModal">
+        <div class="eis-modal-form-content" style="max-width:480px;">
+            <div class="eis-modal-form-header">
+                <h3 style="margin:0;">Папка экзаменов</h3>
+                <span class="eis-modal-form-close" onclick="closeExamFolderModal()">×</span>
+            </div>
+            <form id="examFolderForm">
+                <div class="eis-modal-form-body">
+                    <div id="examFolderCandidate" style="font-weight:700;margin-bottom:16px;"></div>
+                    <div class="eis-form-group">
+                        <label class="eis-form-label" for="examFolderSelect">Папка</label>
+                        <select class="eis-select" id="examFolderSelect">
+                            <option value="">Без папки</option>
+                        </select>
+                    </div>
+                    <div class="eis-form-group" style="margin-top:14px;">
+                        <label class="eis-form-label" for="examFolderNewName">Новая папка</label>
+                        <input class="eis-input" id="examFolderNewName" type="text" maxlength="80" placeholder="Название папки">
+                    </div>
+                </div>
+                <div class="eis-modal-form-footer">
+                    <button type="button" class="eis-btn eis-btn-secondary" onclick="closeExamFolderModal()">Отмена</button>
+                    <button type="submit" class="eis-btn eis-btn-primary" id="saveExamFolderBtn">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/layout.js"></script>
     <script src="js/toast.js"></script>
@@ -89,6 +123,6 @@
     <script src="js/auth.js"></script>
     <script src="js/guard.js"></script>
     <script src="js/main.js"></script>
-    <script src="js/exams.js?v=20261208-examfix2"></script>
+    <script src="js/exams.js?v=20261213-exam-folders-only5"></script>
 </body>
 </html>

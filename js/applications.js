@@ -11,6 +11,32 @@ const APP_STATUS_LABELS = {
     cancelled: { text: 'ОТМЕНЕНО', class: 'eis-status-archived' }
 };
 
+const APP_ADMISSION_LABELS = {
+    ural_4320: 'Урал-4320',
+    kamaz_54901: 'КамАЗ-54901',
+    kamaz_54901_trawl: 'КамАЗ-54901 (трал)',
+    paz_vector_next: 'ПАЗ Вектор NEXT'
+};
+
+function getApplicationAdmissionLabel(typeId) {
+    return APP_ADMISSION_LABELS[typeId] || (typeId ? String(typeId) : 'Не выбран');
+}
+
+function getApplicationAdmissions(app) {
+    let values = app?.requested_admissions;
+    if (typeof values === 'string') {
+        try { values = JSON.parse(values); } catch (_) { values = [values]; }
+    }
+    if (!Array.isArray(values) || !values.length) values = app?.requested_admission ? [app.requested_admission] : [];
+    return [...new Set(values.map(value => String(value || '').trim()))]
+        .filter(value => Object.prototype.hasOwnProperty.call(APP_ADMISSION_LABELS, value));
+}
+
+function getApplicationAdmissionsLabel(app) {
+    const values = getApplicationAdmissions(app);
+    return values.length ? values.map(getApplicationAdmissionLabel).join(', ') : 'Не выбраны';
+}
+
 let applicationsCache = [];
 let applicationsFiltered = [];
 let currentApplication = null;
@@ -130,7 +156,7 @@ function applyAppFilters() {
         if (status && a.status !== status) return false;
         if (q) {
             const fio = [a.last_name, a.first_name, a.middle_name].filter(Boolean).join(' ');
-            const hay = [fio, a.unit, a.rank, a.birth_date].filter(Boolean).join(' ').toLowerCase();
+            const hay = [fio, a.unit, a.rank, a.birth_date, getApplicationAdmissionsLabel(a)].filter(Boolean).join(' ').toLowerCase();
             if (!hay.includes(q)) return false;
         }
         if (from && a.created_at && a.created_at.slice(0, 10) < from) return false;
@@ -167,7 +193,7 @@ function renderApplicationsTable() {
     }
 
     let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
-    html += '<th>Дата заявки</th><th>ФИО</th><th>Дата рождения</th><th>Звание</th><th>Категории</th><th>Подразделение</th><th>Статус</th>';
+    html += '<th>Дата заявки</th><th>ФИО</th><th>Дата рождения</th><th>Звание</th><th>Категории</th><th>Допуски к сдаче</th><th>Подразделение</th><th>Статус</th>';
     if (archiveView) html += '<th>Дата архива</th><th>Поместил в архив</th>';
     else html += '<th>Изменил</th>';
     html += '<th></th></tr></thead><tbody>';
@@ -183,6 +209,7 @@ function renderApplicationsTable() {
             <td data-label="Дата рождения">${a.birth_date ? new Date(a.birth_date + 'T00:00:00').toLocaleDateString('ru-RU') : '—'}</td>
             <td data-label="Звание">${escapeHtmlApp(a.rank || '—')}</td>
             <td data-label="Категории">${escapeHtmlApp(cats)}</td>
+            <td data-label="Допуски к сдаче"><strong>${escapeHtmlApp(getApplicationAdmissionsLabel(a))}</strong></td>
             <td data-label="Подразделение">${escapeHtmlApp(a.unit || '—')}</td>
             <td data-label="Статус">${renderAppStatusBadge(a.status)}</td>
             ${archiveView
@@ -213,6 +240,7 @@ function openAppDetail(id) {
         ['Дата рождения', app.birth_date ? new Date(app.birth_date + 'T00:00:00').toLocaleDateString('ru-RU') : '—'],
         ['Звание', app.rank || '—'],
         ['Открытые категории', cats],
+        ['Допуски, на которые записан кандидат', getApplicationAdmissionsLabel(app)],
         ['Серия и номер ВУ', app.vu_number || '—'],
         ['Подразделение', app.unit || '—'],
         ['Вид службы', app.service_type === 'srochnaya' ? 'Срочная'
@@ -221,6 +249,7 @@ function openAppDetail(id) {
         ['Примечание ВАИ', app.status_notes || '—'],
         ['Кто изменил статус', app.status_changed_by_name || '—'],
         ['Статус изменён', app.status_changed_at ? formatDateTimeApp(app.status_changed_at) : '—'],
+        ['Созданное ВУ', app.vu_number ? app.vu_number : (app.vu_id ? 'ВУ связано с заявкой' : 'Не создано')],
         ['Состояние архива', app.is_archived ? 'В архиве' : 'Активная заявка'],
         ['Дата помещения в архив', app.archived_at ? formatDateTimeApp(app.archived_at) : '—'],
         ['Поместил в архив', app.archived_by_name || '—']
@@ -377,7 +406,10 @@ async function deleteApplication() {
         .from('vu_applications').delete().eq('id', currentApplication.id);
     if (error) { showToast('Ошибка: ' + error.message, 'error'); return; }
 
-    if (typeof logAction === 'function') {
+    if (typeof logDelete === 'function') {
+        await logDelete('vu_application_delete', 'vu_applications', currentApplication.id,
+            currentApplication, `Удалил заявку на ВУ ${fio}`);
+    } else if (typeof logAction === 'function') {
         await logAction('vu_application_delete', 'vu_applications', currentApplication.id, {
             kind: 'delete', summary: `Удалил заявку на ВУ ${fio}`
         });

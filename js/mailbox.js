@@ -49,6 +49,17 @@ async function mailboxSend(payload) {
     }).select().single();
 
     if (error) throw new Error('Не удалось отправить письмо: ' + error.message);
+    if (typeof logAction === 'function') {
+        const recipient = payload.toUser || payload.toSite || 'не указан';
+        await logAction('mail_send', 'messages', data?.id || null, {
+            kind: 'create',
+            summary: `Отправил письмо «${payload.subject || 'Без темы'}» адресату ${recipient}`,
+            target_user: payload.toUser || null,
+            target_site: payload.toSite || null,
+            subject: payload.subject || null,
+            attachments_count: attachments.length
+        });
+    }
     return data;
 }
 

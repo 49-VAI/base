@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>База ВУ — Командование ВТО</title>
     <link rel="icon" type="image/png" href="images/favicon.png">
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=20261213-requested-admission-folders2">
     <link rel="stylesheet" href="css/logistics-admissions.css?v=20261212-1">
 </head>
 <body>
@@ -208,6 +208,16 @@
                                         </div>
                                     </div>
 
+                                    <div class="eis-form-group">
+                                        <label class="eis-form-label">Допуски к технике, на которые кандидат будет сдавать</label>
+                                        <div class="eis-cat-checks">
+                                            <label class="eis-cat-check"><input type="checkbox" class="va-admission" value="ural_4320"><span>Урал-4320</span></label>
+                                            <label class="eis-cat-check"><input type="checkbox" class="va-admission" value="kamaz_54901"><span>КамАЗ-54901</span></label>
+                                            <label class="eis-cat-check"><input type="checkbox" class="va-admission" value="kamaz_54901_trawl"><span>КамАЗ-54901 (трал)</span></label>
+                                            <label class="eis-cat-check"><input type="checkbox" class="va-admission" value="paz_vector_next"><span>ПАЗ Вектор NEXT</span></label>
+                                        </div>
+                                    </div>
+
                                     <div class="eis-form-row">
                                         <div class="eis-form-group">
                                             <label class="eis-form-label">Серия и номер ВУ</label>
@@ -332,7 +342,8 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/toast.js"></script>
     <script src="js/supabase.js"></script>
+    <script src="js/auth.js"></script>
     <script src="js/vehicle-admissions.js"></script>
-    <script src="js/logistics.js?v=20261212-1"></script>
+    <script src="js/logistics.js?v=20261213-multi-admissions-fix2"></script>
 </body>
 </html>

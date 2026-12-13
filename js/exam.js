@@ -772,6 +772,7 @@ window.isoDateToDisplay = isoDateToDisplay;
 // ================================================================
 let examApplicationPickerCache = [];
 window._examApplicationId = null;
+window._examApplicationAdmissions = null;
 window._editingExamId = null;
 
 function examFieldValue(id) {
@@ -783,6 +784,7 @@ function examFormSnapshot() {
         examDate: examFieldValue('examDate'),
         examTime: normalizeExamTime(examFieldValue('examTime')),
         category: examFieldValue('examCategory'),
+        admissionType: examFieldValue('examAdmissionType'),
         transmission: examFieldValue('examTransmission'),
         lastName: examFieldValue('examLastName'),
         firstName: examFieldValue('examFirstName'),
@@ -850,8 +852,35 @@ async function saveExamToArchive() {
         document.getElementById('examCategory')?.focus();
         return;
     }
+    const linkedAdmissions = Array.isArray(window._examApplicationAdmissions) ? window._examApplicationAdmissions : null;
+    if (!window._examApplicationId && !snapshot.admissionType) {
+        showToast('Выберите допуск, по которому кандидат сдавал экзамен.', 'warning');
+        document.getElementById('examAdmissionType')?.focus();
+        return;
+    }
+    if (window._examApplicationId && linkedAdmissions?.length && !snapshot.admissionType) {
+        showToast('Выберите один из допусков, указанных в заявке.', 'warning');
+        document.getElementById('examAdmissionType')?.focus();
+        return;
+    }
+    if (window._examApplicationId && linkedAdmissions?.length && !linkedAdmissions.includes(snapshot.admissionType)) {
+        showToast('Выбранный допуск не указан в связанной заявке.', 'warning');
+        document.getElementById('examAdmissionType')?.focus();
+        return;
+    }
+    if (window._examApplicationId && linkedAdmissions && !linkedAdmissions.length && snapshot.admissionType) {
+        showToast('В связанной заявке не выбраны допуски. Оставьте поле допуска пустым.', 'warning');
+        document.getElementById('examAdmissionType')?.focus();
+        return;
+    }
 
     const editingId = window._editingExamId || null;
+    let beforeExam = null;
+    if (editingId) {
+        const { data: existingExam } = await supabaseClient.from('exam_blanks')
+            .select('*').eq('id', editingId).maybeSingle();
+        beforeExam = existingExam || null;
+    }
     const button = document.getElementById('saveExamArchiveBtn');
     if (button) { button.disabled = true; button.textContent = editingId ? 'Сохранение изменений...' : 'Сохранение...'; }
     const wasActive = {};
@@ -898,6 +927,7 @@ async function saveExamToArchive() {
             middle_name: snapshot.middleName || null,
             birth_date: snapshot.birthDate,
             category: snapshot.category,
+            admission_type: snapshot.admissionType || null,
             transmission: snapshot.transmission || 'Механика',
             vehicle_make: snapshot.vehicleMake || null,
             vehicle_model: snapshot.vehicleModel || null,
@@ -909,6 +939,7 @@ async function saveExamToArchive() {
             skills: snapshot.skills,
             errors: snapshot.errors,
             form_data: snapshot,
+            updated_at: new Date().toISOString(),
             page1_path: page1Path,
             page2_path: page2Path
         };
@@ -929,16 +960,47 @@ async function saveExamToArchive() {
                     showToast('Изменения сохранены, но старые PNG-файлы не удалось удалить', 'warning');
                 }
             }
+            const { data: afterExam } = await supabaseClient.from('exam_blanks')
+                .select('*').eq('id', editingId).maybeSingle();
+            if (typeof logUpdate === 'function') {
+                const candidateFio = [snapshot.lastName, snapshot.firstName, snapshot.middleName].filter(Boolean).join(' ');
+                await logUpdate('exam_update', 'exam_blanks', editingId, beforeExam,
+                    afterExam || { ...(beforeExam || {}), ...payload }, {
+                        summary_prefix: `Изменил экзаменационный бланк ${candidateFio || 'без ФИО'} от ${snapshot.examDate || ''}`,
+                        candidate_fio: candidateFio,
+                        exam_date: snapshot.examDate || null
+                    });
+            }
             showToast('Экзаменационный бланк обновлён', 'success');
         } else {
+            let inheritedFolder = null;
+            let previousExamQuery = supabaseClient.from('exam_blanks')
+                .select('folder_name')
+                .eq('last_name', snapshot.lastName)
+                .eq('first_name', snapshot.firstName);
+            previousExamQuery = snapshot.middleName
+                ? previousExamQuery.eq('middle_name', snapshot.middleName)
+                : previousExamQuery.is('middle_name', null);
+            previousExamQuery = previousExamQuery.eq('birth_date', snapshot.birthDate)
+                .not('folder_name', 'is', null)
+                .order('created_at', { ascending: false })
+                .limit(1);
+            const { data: previousCandidateExam } = await previousExamQuery.maybeSingle();
+            inheritedFolder = previousCandidateExam?.folder_name || null;
             const insertPayload = {
                 ...payload,
+                folder_name: inheritedFolder,
                 id: makeExamUuid(),
                 created_by: user.id,
                 created_by_name: examinerName
             };
             const { error } = await supabaseClient.from('exam_blanks').insert(insertPayload);
             if (error) throw error;
+            if (typeof logCreate === 'function') {
+                const candidateFio = [snapshot.lastName, snapshot.firstName, snapshot.middleName].filter(Boolean).join(' ');
+                await logCreate('exam_create', 'exam_blanks', insertPayload.id, insertPayload,
+                    `Создал экзаменационный бланк ${candidateFio || 'без ФИО'} от ${snapshot.examDate || ''}`);
+            }
             showToast('Экзаменационный бланк сохранён в разделе «Экзамены»', 'success');
         }
 
@@ -1004,6 +1066,7 @@ async function loadExamForEditing() {
             examDate: saved.examDate || row.exam_date,
             examTime: normalizeExamTime(saved.examTime || row.exam_time || ''),
             category: saved.category || row.category || 'C',
+            admissionType: saved.admissionType || row.admission_type || '',
             transmission: saved.transmission || row.transmission || '',
             lastName: saved.lastName || row.last_name,
             firstName: saved.firstName || row.first_name,
@@ -1018,7 +1081,7 @@ async function loadExamForEditing() {
             signatureCandidateText: saved.signatureCandidateText || ''
         };
         const ids = {
-            examDate: 'examDate', examTime: 'examTime', category: 'examCategory', transmission: 'examTransmission',
+            examDate: 'examDate', examTime: 'examTime', category: 'examCategory', admissionType: 'examAdmissionType', transmission: 'examTransmission',
             lastName: 'examLastName', firstName: 'examFirstName', middleName: 'examMiddleName', birthDate: 'examBirthDate',
             vehicleMake: 'examVehicleMake', vehicleModel: 'examVehicleModel', plateNumber: 'examPlateNumber',
             examiner: 'examExaminer', examinerComment: 'examExaminerComment',
@@ -1047,6 +1110,18 @@ async function loadExamForEditing() {
         window._editingExamId = row.id;
         window._editingExamOldPaths = [row.page1_path, row.page2_path].filter(Boolean);
         window._examApplicationId = row.application_id || null;
+        window._examApplicationAdmissions = null;
+        if (row.application_id) {
+            const { data: linkedApplication } = await supabaseClient.from('vu_applications')
+                .select('requested_admission,requested_admissions').eq('id', row.application_id).maybeSingle();
+            if (linkedApplication) window._examApplicationAdmissions = getExamApplicationAdmissions(linkedApplication);
+        }
+        const admissionSelect = document.getElementById('examAdmissionType');
+        if (admissionSelect) {
+            const allowedAdmissions = window._examApplicationAdmissions;
+            admissionSelect.disabled = Array.isArray(allowedAdmissions) &&
+                (allowedAdmissions.length === 0 || (allowedAdmissions.length === 1 && allowedAdmissions[0] === admissionSelect.value));
+        }
         const linked = document.getElementById('examLinkedApplication');
         if (linked) linked.textContent = row.application_id ? 'Заявка связана с этим экзаменом' : 'Заявка не выбрана';
         const unlink = document.getElementById('examUnlinkApplication');
@@ -1083,7 +1158,7 @@ async function openExamApplicationPicker() {
     if (search) search.value = '';
     try {
         const { data, error } = await supabaseClient.from('vu_applications')
-            .select('id,last_name,first_name,middle_name,birth_date,rank,unit,status,is_archived,created_at')
+            .select('id,last_name,first_name,middle_name,birth_date,rank,unit,status,is_archived,requested_admission,requested_admissions,vu_id,created_at')
             .eq('is_archived', false).neq('status', 'cancelled').order('created_at', { ascending: false });
         if (error) throw error;
         examApplicationPickerCache = data || [];
@@ -1098,13 +1173,33 @@ function closeExamApplicationPicker() {
     if (modal) modal.style.display = 'none';
 }
 
+function examAdmissionLabel(typeId) {
+    const labels = {
+        ural_4320: 'Урал-4320',
+        kamaz_54901: 'КамАЗ-54901',
+        kamaz_54901_trawl: 'КамАЗ-54901 (трал)',
+        paz_vector_next: 'ПАЗ Вектор NEXT'
+    };
+    return labels[typeId] || (typeId ? String(typeId) : 'Без допуска');
+}
+
+function getExamApplicationAdmissions(app) {
+    let values = app?.requested_admissions;
+    if (typeof values === 'string') {
+        try { values = JSON.parse(values); } catch (_) { values = [values]; }
+    }
+    if (!Array.isArray(values) || !values.length) values = app?.requested_admission ? [app.requested_admission] : [];
+    return [...new Set(values.map(value => String(value || '').trim()))].filter(Boolean);
+}
+
 function renderExamApplicationPicker() {
     const container = document.getElementById('examApplicationPickerList');
     if (!container) return;
     const q = (document.getElementById('examApplicationSearch')?.value || '').trim().toLowerCase();
     const rows = examApplicationPickerCache.filter(app => {
         const fio = [app.last_name, app.first_name, app.middle_name].filter(Boolean).join(' ');
-        return !q || [fio, app.unit, app.rank, app.birth_date].filter(Boolean).join(' ').toLowerCase().includes(q);
+        const admissionsLabel = getExamApplicationAdmissions(app).map(examAdmissionLabel).join(', ') || 'без допусков';
+        return !q || [fio, app.unit, app.rank, app.birth_date, admissionsLabel].filter(Boolean).join(' ').toLowerCase().includes(q);
     });
     if (!rows.length) {
         container.innerHTML = '<div class="eis-no-results">Активных заявок не найдено</div>';
@@ -1117,7 +1212,7 @@ function renderExamApplicationPicker() {
                     onclick="applyExamApplication('${app.id}')">
             <span class="eis-manage-row-info" style="padding:10px 12px;display:block;">
                 <span class="eis-manage-row-name"><strong>${escapeExamText(fio)}</strong></span>
-                <span class="eis-manage-row-sub">${escapeExamText(app.rank || '—')} · Д.р.: ${escapeExamText(birth)}${app.unit ? ' · ' + escapeExamText(app.unit) : ''}</span>
+                <span class="eis-manage-row-sub">${escapeExamText(app.rank || '—')} · Д.р.: ${escapeExamText(birth)} · Допуски: ${escapeExamText(getExamApplicationAdmissions(app).map(examAdmissionLabel).join(', ') || 'не выбраны')}${app.unit ? ' · ' + escapeExamText(app.unit) : ''}</span>
             </span>
         </button>`;
     }).join('');
@@ -1131,10 +1226,19 @@ function applyExamApplication(id) {
     set('examFirstName', app.first_name);
     set('examMiddleName', app.middle_name);
     set('examBirthDate', app.birth_date);
-    // Категория не берётся из заявки: сохраняем значение поля (по умолчанию C).
+    // Категория ТС из заявки не подставляется: по умолчанию остаётся C.
+    // Один допуск ставим автоматически; при нескольких экзаменатор выбирает конкретный.
+    const requestedAdmissions = getExamApplicationAdmissions(app);
+    window._examApplicationAdmissions = requestedAdmissions;
+    set('examAdmissionType', requestedAdmissions.length === 1 ? requestedAdmissions[0] : '');
+    const admissionSelect = document.getElementById('examAdmissionType');
+    if (admissionSelect) admissionSelect.disabled = requestedAdmissions.length === 0 || requestedAdmissions.length === 1;
     window._examApplicationId = app.id;
     const label = document.getElementById('examLinkedApplication');
-    if (label) label.textContent = `Заявка: ${[app.last_name, app.first_name, app.middle_name].filter(Boolean).join(' ')}`;
+    const admissionHint = requestedAdmissions.length > 1
+        ? ` · выберите допуск: ${requestedAdmissions.map(examAdmissionLabel).join(', ')}`
+        : requestedAdmissions.length === 1 ? ` · ${examAdmissionLabel(requestedAdmissions[0])}` : ' · без допусков';
+    if (label) label.textContent = `Заявка: ${[app.last_name, app.first_name, app.middle_name].filter(Boolean).join(' ')}${admissionHint}`;
     const unlink = document.getElementById('examUnlinkApplication');
     if (unlink) unlink.style.display = '';
     closeExamApplicationPicker();
@@ -1144,6 +1248,9 @@ function applyExamApplication(id) {
 
 function clearExamApplication() {
     window._examApplicationId = null;
+    window._examApplicationAdmissions = null;
+    const admissionSelect = document.getElementById('examAdmissionType');
+    if (admissionSelect) { admissionSelect.value = ''; admissionSelect.disabled = false; }
     const label = document.getElementById('examLinkedApplication');
     if (label) label.textContent = 'Заявка не выбрана';
     const unlink = document.getElementById('examUnlinkApplication');

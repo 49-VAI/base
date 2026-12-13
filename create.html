@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Создать ВУ — ЕИС ВАИ</title>
     <link rel="icon" type="image/png" href="images/favicon.png">
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=20261213-applicant-folders3">
 </head>
 <body>
     <div class="eis-wrapper">
@@ -29,6 +29,8 @@
                                         title="Подставить данные из заявки на сдачу ВУ">
                                     Из заявки
                                 </button>
+                                <span id="createApplicationLinkedLabel" style="align-self:center;font-size:12px;color:#667085;">Заявка не выбрана</span>
+                                <button type="button" class="eis-btn eis-btn-sm eis-btn-secondary" id="clearCreateApplicationBtn" onclick="clearAppliedApplication()" style="display:none;">Сбросить связь</button>
                                 <button type="button" class="eis-btn eis-btn-primary"
                                         onclick="openCreateAddAdmissionsPicker()"
                                         title="Добавить допуски в уже созданное ВУ">
@@ -176,7 +178,7 @@
         <div class="eis-modal-form" id="createAddAdmissionsPickerModal">
             <div class="eis-modal-form-content" style="max-width:900px;">
                 <div class="eis-modal-form-header">
-                    <h3>Добавить допуски в существующее ВУ</h3>
+                    <h3 id="createAddAdmissionsPickerTitle">Добавить допуски в существующее ВУ</h3>
                     <span class="eis-modal-form-close" onclick="closeCreateAddAdmissionsPicker()">×</span>
                 </div>
                 <div class="eis-modal-form-body">
@@ -194,7 +196,24 @@
             </div>
         </div>
 
-        <!-- Редактор допусков для ВУ, открытого из вкладки создания -->
+
+        <div class="eis-modal-form" id="existingVUDecisionModal">
+            <div class="eis-modal-form-content" style="max-width:760px;">
+                <div class="eis-modal-form-header">
+                    <h3 style="margin:0;">У кандидата уже есть ВУ</h3>
+                    <span class="eis-modal-form-close" onclick="cancelExistingVUDecision()">×</span>
+                </div>
+                <div class="eis-modal-form-body">
+                    <div id="existingVUDecisionList" class="create-add-vu-results"></div>
+                </div>
+                <div class="eis-modal-form-footer">
+                    <button type="button" class="eis-btn eis-btn-secondary" onclick="cancelExistingVUDecision()">Отмена</button>
+                    <button type="button" class="eis-btn eis-btn-primary" onclick="chooseCreateNewVUFromApplication()">Создать новое ВУ</button>
+                </div>
+            </div>
+        </div>
+
+                <!-- Редактор допусков для ВУ, открытого из вкладки создания -->
         <div class="eis-modal-form" id="addVUVehicleAdmissionsModal">
             <div class="eis-modal-form-content vu-admission-wide-modal">
                 <div class="eis-modal-form-header">
@@ -276,8 +295,8 @@
     <script src="js/guard.js"></script>
     <script src="js/main.js"></script>
     <script src="js/vehicle-admissions.js"></script>
-    <script src="js/create-vu-admissions.js"></script>
-    <script src="js/create.js"></script>
-    <script src="js/create-applications.js"></script>
+    <script src="js/create-vu-admissions.js?v=20261213-existing-vu-decision4"></script>
+    <script src="js/create.js?v=20261213-multi-admissions-fix2"></script>
+    <script src="js/create-applications.js?v=20261213-multi-admissions-fix2"></script>
 </body>
 </html>

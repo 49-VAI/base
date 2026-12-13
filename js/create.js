@@ -41,6 +41,31 @@ let createVUAdmissionEditor = null;
 let createVUGeneration = 0;
 let createVUAdmissionRenderError = null;
 
+
+function renderCreateVUAdmissionFields() {
+    const fields = document.getElementById('createVehicleAdmissionFields');
+    if (!fields || typeof globalThis.renderVUAdmissionFields !== 'function') return;
+    globalThis.renderVUAdmissionFields(fields, createVUAdmissions, {
+        onChange: () => { generateVU(); },
+        onSelectSignature: typeId => createVUAdmissionEditor?.select(typeId)
+    });
+}
+
+// Переносит все допуски из заявки в новое ВУ. Пустой список означает ВУ без допусков.
+window.setCreateVUAdmissionFromApplication = function (typeIds, defaultDate) {
+    const requested = Array.isArray(typeIds) ? typeIds : (typeIds ? [typeIds] : []);
+    const validIds = [...new Set(requested)].filter(typeId =>
+        Array.isArray(window.VU_ADMISSION_TYPES) && window.VU_ADMISSION_TYPES.some(type => type.id === typeId));
+    createVUAdmissions = validIds.map(typeId => {
+        const entry = window.createVUAdmission(typeId);
+        entry.date = defaultDate || document.getElementById('createIssueDate')?.value || '';
+        return entry;
+    });
+    renderCreateVUAdmissionFields();
+    generateVU();
+    return true;
+};
+
 function fitText(ctx, text, x, y, maxWidth, initialSize, fontFamily, fontWeight, color, align = 'left', fontStyle = 'normal') {
     if (!text || text.trim() === '') return;
 
@@ -279,6 +304,7 @@ async function saveVU() {
         vuNumber, rank, serviceType, fio,
         lastName, firstName, middleName,
         issueDate, expiryDate, issuedBy, canvas,
+        applicationId: window._appliedApplication?.id || null,
         admissions: createVUAdmissions.map(item => ({ ...item, signature_rect: { ...item.signature_rect } }))
     };
 
@@ -409,6 +435,32 @@ async function confirmSaveVU() {
         await logCreate('vu_create', 'military_ids', data.id, data,
             `Создал ВУ ${preview.vuNumber} для ${preview.fio} (${preview.rank})`);
 
+        // Связываем созданное удостоверение с исходной заявкой, чтобы её можно было найти из реестра.
+        if (preview.applicationId) {
+            const { data: beforeApplication } = await supabaseClient
+                .from('vu_applications').select('*').eq('id', preview.applicationId).maybeSingle();
+            const { data: linkedApplication, error: linkError } = await supabaseClient
+                .from('vu_applications')
+                .update({ vu_id: String(data.id), vu_number: preview.vuNumber, updated_at: new Date().toISOString() })
+                .eq('id', preview.applicationId).select('*').maybeSingle();
+            if (linkError) {
+                console.warn('ВУ создано, но связать его с заявкой не удалось:', linkError);
+                showToast('ВУ сохранено, но связь с заявкой не обновлена: ' + linkError.message, 'warning');
+            } else if (typeof logUpdate === 'function') {
+                await logUpdate('vu_application_link', 'vu_applications', preview.applicationId,
+                    beforeApplication || {}, linkedApplication || { ...(beforeApplication || {}), vu_id: String(data.id), vu_number: preview.vuNumber }, {
+                        summary_prefix: `Связал заявку с созданным ВУ ${preview.vuNumber}`,
+                        vu_number: preview.vuNumber,
+                        military_id: String(data.id)
+                    });
+            }
+            window._appliedApplication = null;
+            const linkedLabel = document.getElementById('createApplicationLinkedLabel');
+            const clearButton = document.getElementById('clearCreateApplicationBtn');
+            if (linkedLabel) linkedLabel.textContent = 'Заявка не выбрана';
+            if (clearButton) clearButton.style.display = 'none';
+        }
+
         closeConfirmVUModal();
         showToast(`ВУ ${preview.vuNumber} сохранён в базе`, 'success');
 
@@ -502,13 +554,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const canvas = document.getElementById('vuCanvas');
     if (!canvas) return;
 
-    const fields = document.getElementById('createVehicleAdmissionFields');
-    if (fields) {
-        globalThis.renderVUAdmissionFields(fields, createVUAdmissions, {
-            onChange: () => { generateVU(); },
-            onSelectSignature: typeId => createVUAdmissionEditor?.select(typeId)
-        });
-    }
+    renderCreateVUAdmissionFields();
     createVUAdmissionEditor = globalThis.bindVUSignatureEditor(
         canvas,
         document.getElementById('vuEditorOverlay'),

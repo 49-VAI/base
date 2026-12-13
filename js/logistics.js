@@ -395,6 +395,35 @@ function renderTable() {
     container.innerHTML = html;
 }
 
+function getRequestedAdmissionLabelLog(typeId) {
+    return LOG_VU_ADMISSION_LABELS[typeId] || (typeId ? String(typeId) : 'Не выбран');
+}
+
+// Новая схема хранит допуски массивом. Старое одиночное поле оставлено
+// для совместимости с заявками, созданными до обновления.
+function getRequestedAdmissionsLog(application) {
+    let values = application?.requested_admissions;
+    if (typeof values === 'string') {
+        try { values = JSON.parse(values); } catch (_) { values = [values]; }
+    }
+    if (!Array.isArray(values) || !values.length) {
+        values = application?.requested_admission ? [application.requested_admission] : [];
+    }
+    return [...new Set(values.map(value => String(value || '').trim()))]
+        .filter(value => Object.prototype.hasOwnProperty.call(LOG_VU_ADMISSION_LABELS, value));
+}
+
+function getRequestedAdmissionsLabelLog(application) {
+    const values = getRequestedAdmissionsLog(application);
+    return values.length ? values.map(getRequestedAdmissionLabelLog).join(', ') : 'Не выбраны';
+}
+
+function getSelectedRequestedAdmissionsLog() {
+    return [...document.querySelectorAll('.va-admission:checked')]
+        .map(input => input.value)
+        .filter(value => Object.prototype.hasOwnProperty.call(LOG_VU_ADMISSION_LABELS, value));
+}
+
 // ================================================================
 // ЗАЯВКИ — загрузка
 // ================================================================
@@ -443,7 +472,7 @@ function renderMyApplications() {
     }
 
     let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
-    html += '<th>Дата заявки</th><th>ФИО</th><th>Дата рождения</th><th>Звание</th><th>Категории</th><th>Подал</th><th>Статус</th><th>Примечание ВАИ</th><th></th>';
+    html += '<th>Дата заявки</th><th>ФИО</th><th>Дата рождения</th><th>Звание</th><th>Категории</th><th>Допуски к сдаче</th><th>Подал</th><th>Статус</th><th>Примечание ВАИ</th><th></th>';
     html += '</tr></thead><tbody>';
 
     activeApplications.forEach(a => {
@@ -461,6 +490,7 @@ function renderMyApplications() {
             <td data-label="Дата рождения">${a.birth_date ? formatDateLog(a.birth_date) : '—'}</td>
             <td data-label="Звание">${escapeHtmlLog(a.rank || '—')}</td>
             <td data-label="Категории">${escapeHtmlLog(cats)}</td>
+            <td data-label="Допуски к сдаче"><strong>${escapeHtmlLog(getRequestedAdmissionsLabelLog(a))}</strong></td>
             <td data-label="Подал">${escapeHtmlLog(a.submitted_by_name || '—')}</td>
             <td data-label="Статус">${renderAppStatusBadge(a.status)}</td>
             <td data-label="Примечание">${escapeHtmlLog(note)}</td>
@@ -492,7 +522,7 @@ function renderArchivedApplications() {
     }
 
     let html = '<div class="eis-admin-table-wrap"><table class="eis-admin-table"><thead><tr>';
-    html += '<th>Дата заявки</th><th>ФИО</th><th>Дата рождения</th><th>Звание</th><th>Категории</th><th>Подал</th><th>Статус</th><th></th>';
+    html += '<th>Дата заявки</th><th>ФИО</th><th>Дата рождения</th><th>Звание</th><th>Категории</th><th>Допуски к сдаче</th><th>Подал</th><th>Статус</th><th></th>';
     html += '</tr></thead><tbody>';
 
     archived.forEach(a => {
@@ -505,6 +535,7 @@ function renderArchivedApplications() {
             <td data-label="Дата рождения">${a.birth_date ? formatDateLog(a.birth_date) : '—'}</td>
             <td data-label="Звание">${escapeHtmlLog(a.rank || '—')}</td>
             <td data-label="Категории">${escapeHtmlLog(cats)}</td>
+            <td data-label="Допуски к сдаче"><strong>${escapeHtmlLog(getRequestedAdmissionsLabelLog(a))}</strong></td>
             <td data-label="Подал">${escapeHtmlLog(a.submitted_by_name || '—')}</td>
             <td data-label="Статус">${renderAppStatusBadge(a.status)}</td>
             <td><button class="eis-btn eis-btn-sm eis-btn-secondary" data-action="detail" data-id="${a.id}">Детали</button></td>
@@ -529,16 +560,32 @@ async function submitVUApplication() {
 
     const cats = getSelectedCategories();
     if (!cats.length) { showToast('Выберите хотя бы одну категорию', 'warning'); return; }
+    const requestedAdmissions = getSelectedRequestedAdmissionsLog();
 
-    // Дубль по ФИО + pending
+    // Не допускаем повторную ожидающую заявку на тот же набор допусков.
+    // Разные наборы для одного кандидата разрешены; пустой набор тоже считается.
     try {
-        const { data: dup } = await supabaseClient
+        const { data: pendingRows, error: duplicateCheckError } = await supabaseClient
             .from('vu_applications')
-            .select('id')
+            .select('id,requested_admissions,requested_admission')
             .eq('last_name', lastName).eq('first_name', firstName)
-            .eq('status', 'pending').eq('is_archived', false).maybeSingle();
-        if (dup) { showToast(`Заявка на «${lastName} ${firstName}» уже ожидает`, 'warning'); return; }
-    } catch (e) { console.warn(e); }
+            .eq('status', 'pending').eq('is_archived', false);
+        if (duplicateCheckError) throw duplicateCheckError;
+        const selectedSet = new Set(requestedAdmissions);
+        const duplicate = (pendingRows || []).find(row => {
+            const existing = getRequestedAdmissionsLog(row);
+            return existing.length === requestedAdmissions.length && existing.every(value => selectedSet.has(value));
+        });
+        if (duplicate) {
+            const label = requestedAdmissions.length
+                ? requestedAdmissions.map(getRequestedAdmissionLabelLog).join(', ')
+                : 'без допусков';
+            showToast(`У ${lastName} ${firstName} уже есть ожидающая заявка (${label})`, 'warning');
+            return;
+        }
+    } catch (e) {
+        console.warn('[logistics] duplicate application check:', e);
+    }
 
     const payload = {
         last_name: lastName,
@@ -547,6 +594,8 @@ async function submitVUApplication() {
         middle_name: val('vaMiddleName') || null,
         rank: val('vaRank') || null,
         open_categories: cats.join(','),
+        requested_admissions: requestedAdmissions,
+        requested_admission: requestedAdmissions[0] || null,
         vu_number: val('vaVUNumber') || null, 
         unit: val('vaUnit') || null,
         service_type: val('vaServiceType') || 'srochnaya',
@@ -556,13 +605,21 @@ async function submitVUApplication() {
         submitted_by_name: displayCurrentUser()
     };
 
-    const { error } = await supabaseClient.from('vu_applications').insert(payload);
+    const { data: createdApplication, error } = await supabaseClient
+        .from('vu_applications').insert(payload).select().single();
     if (error) { showToast('Ошибка: ' + error.message, 'error'); return; }
+
+    if (typeof logCreate === 'function') {
+        const fio = [lastName, firstName, payload.middle_name].filter(Boolean).join(' ');
+        await logCreate('vu_application_create', 'vu_applications', createdApplication?.id, createdApplication || payload,
+            `Подал заявку на ВУ для ${fio || 'кандидата'} (категории: ${cats.join(', ')}; допуски: ${requestedAdmissions.length ? requestedAdmissions.map(getRequestedAdmissionLabelLog).join(', ') : 'не выбраны'})`);
+    }
 
     document.getElementById('vuAppForm').reset();
     // Возвращаем C по умолчанию
     const cCb = document.querySelector('.va-cat[value="C"]');
     if (cCb) cCb.checked = true;
+    document.querySelectorAll('.va-admission').forEach(input => { input.checked = false; });
 
     showToast('Заявка подана', 'success');
     await loadMyApplications();
@@ -587,6 +644,7 @@ function openLogAppDetail(id) {
         ['Дата рождения', app.birth_date ? formatDateLog(app.birth_date) : '—'],
         ['Звание', app.rank || '—'],
         ['Открытые категории', cats],
+        ['Допуски, на которые записан кандидат', getRequestedAdmissionsLabelLog(app)],
         ['Серия и номер ВУ', app.vu_number || '—'],  
         ['Подразделение', app.unit || '—'],
         ['Вид службы', app.service_type === 'srochnaya' ? 'Срочная'
@@ -630,6 +688,12 @@ async function cancelMyApplication(id) {
     const { error } = await supabaseClient.from('vu_applications').delete().eq('id', id);
     if (error) { showToast('Ошибка: ' + error.message, 'error'); return; }
 
+    if (typeof logDelete === 'function') {
+        const fio = [app.last_name, app.first_name, app.middle_name].filter(Boolean).join(' ');
+        await logDelete('vu_application_cancel', 'vu_applications', id, app,
+            `Отменил собственную заявку на ВУ ${fio || 'без ФИО'}`);
+    }
+
     showToast('Заявка отменена', 'success');
     await loadMyApplications();
 }
@@ -663,6 +727,12 @@ async function doLogin(username, password) {
     if (!profile || !LOGISTICS_ALLOWED_ROLES.includes(profile.role)) {
         await supabaseClient.auth.signOut();
         return { success: false, error: 'У вашей учётной записи нет доступа к этому разделу' };
+    }
+    if (typeof logAction === 'function') {
+        await logAction('auth_login', 'auth', data.user.id, {
+            kind: 'event', summary: `Вошёл в систему ВТО под логином ${username}`,
+            username: String(username).trim(), role: profile.role, entry_point: 'logistics'
+        });
     }
     return { success: true };
 }
@@ -704,11 +774,20 @@ async function requestArchive(vuId, vuNumber) {
     }
 
     archiveRequestsCache[vuId] = { id: data.id, status: 'pending' };
+    if (typeof logCreate === 'function') {
+        await logCreate('vu_archive_request_create', 'archive_requests', data.id, data,
+            `Отправил запрос на архивирование ВУ ${vuNumber || '—'}${fio ? ` (${fio})` : ''}`);
+    }
     renderTable();
     showToast('Запрос отправлен в ВАИ', 'success');
 }
 
 async function doLogout() {
+    if (typeof logAction === 'function') {
+        await logAction('auth_logout', 'auth', window.currentUser?.id || null, {
+            kind: 'event', summary: 'Вышел из системы ВТО', entry_point: 'logistics'
+        });
+    }
     await supabaseClient.auth.signOut();
     window.location.reload();
 }
