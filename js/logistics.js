@@ -105,18 +105,23 @@ function formatAdmissionDateLog(value) {
 
 function renderLogVUAdmissions(value) {
     const admissions = normalizeLogVUAdmissions(value);
-    if (!admissions.length) {
-        return '<span class="log-vu-admission-empty">Нет допусков</span>';
-    }
 
-    return `<div class="log-vu-admission-list">${admissions.map(item => {
+    // Т/С кат. B — базовый допуск, который есть у каждого ВУ
+    // независимо от содержимого vehicle_admissions.
+    const defaultAdmission = `<span class="log-vu-admission-pill">
+        <span class="log-vu-admission-name">Т/С кат. B</span>
+    </span>`;
+
+    const additionalAdmissions = admissions.map(item => {
         const title = LOG_VU_ADMISSION_LABELS[item.type] || String(item.type);
         const date = formatAdmissionDateLog(item.date);
         return `<span class="log-vu-admission-pill">
             <span class="log-vu-admission-name">${escapeHtmlLog(title)}</span>
             ${date ? `<small class="log-vu-admission-date">${escapeHtmlLog(date)}</small>` : ''}
         </span>`;
-    }).join('')}</div>`;
+    }).join('');
+
+    return `<div class="log-vu-admission-list">${defaultAdmission}${additionalAdmissions}</div>`;
 }
 
 function renderAppStatusBadge(status) {

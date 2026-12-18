@@ -112,14 +112,17 @@
 
     global.renderVUAdmissionBadges = function (admissions, escapeFn) {
         const list = Array.isArray(admissions) ? admissions : [];
-        if (!list.length) return '<span class="vu-admission-empty">Нет допусков</span>';
         const esc = typeof escapeFn === 'function' ? escapeFn : (value => String(value ?? ''));
-        return `<div class="vu-admission-badges">${list.map(item => {
+        // Категория B является базовым допуском каждого ВУ и не хранится
+        // в vehicle_admissions, поэтому всегда показывается отдельно.
+        const defaultAdmission = '<span class="vu-admission-badge">Т/С кат. B</span>';
+        const additionalAdmissions = list.map(item => {
             const title = global.getVUAdmissionTypeTitle(item.type);
             const dateText = formatAdmissionDate(item.date);
             const date = dateText ? ` · ${esc(dateText)}` : '';
             return `<span class="vu-admission-badge">${esc(title)}${date}</span>`;
-        }).join('')}</div>`;
+        }).join('');
+        return `<div class="vu-admission-badges">${defaultAdmission}${additionalAdmissions}</div>`;
     };
 
     global.validateVUAdmissions = function (admissions) {
