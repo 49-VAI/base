@@ -4679,9 +4679,78 @@ textarea {
 /* Локальные стили почты */
 .eis-mail-tabs {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 4px;
     border-bottom: 2px solid var(--eis-border);
     margin-bottom: 20px;
+}
+
+.eis-mail-notification-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    padding: 8px 4px 8px 12px;
+    color: var(--eis-text-secondary);
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+}
+
+.eis-mail-notification-toggle input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.eis-mail-notification-switch {
+    position: relative;
+    display: inline-block;
+    width: 32px;
+    height: 18px;
+    flex: 0 0 32px;
+    border-radius: 999px;
+    background: var(--eis-border);
+    transition: background .18s ease;
+}
+
+.eis-mail-notification-switch::before {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,.2);
+    transition: transform .18s ease;
+}
+
+.eis-mail-notification-toggle input:checked + .eis-mail-notification-switch {
+    background: var(--eis-accent);
+}
+
+.eis-mail-notification-toggle input:checked + .eis-mail-notification-switch::before {
+    transform: translateX(14px);
+}
+
+.eis-mail-notification-toggle input:focus-visible + .eis-mail-notification-switch {
+    outline: 2px solid var(--eis-accent);
+    outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+    .eis-mail-notification-toggle {
+        width: 100%;
+        justify-content: flex-end;
+        padding: 8px 4px 10px;
+    }
 }
 
 .eis-mail-tab {

@@ -25,6 +25,12 @@
                     </button>
                     <button class="eis-mail-tab" data-tab="outbox" onclick="switchMailTab('outbox')">Исходящие</button>
                     <button class="eis-mail-tab" data-tab="compose" onclick="switchMailTab('compose')">Написать</button>
+
+                    <label class="eis-mail-notification-toggle" title="Скрывает только красный счётчик рядом с пунктом «Почта» в навигации">
+                        <input type="checkbox" id="mailNavNotificationsToggle" checked>
+                        <span class="eis-mail-notification-switch" aria-hidden="true"></span>
+                        <span>Счётчик в меню</span>
+                    </label>
                 </div>
 
                 <div id="tab-inbox" class="eis-mail-tab-content active">
@@ -587,21 +593,18 @@
                     else badge.style.display = 'none';
                 }
 
-                const navBadge = document.getElementById('navMailBadge')
-                    || document.getElementById('navMailDot');
-                if (navBadge) {
-                    if (unread > 0) {
-                        navBadge.textContent = unread > 99 ? '99+' : String(unread);
-                        navBadge.style.display = '';
-                    } else {
-                        navBadge.style.display = 'none';
-                    }
+                if (typeof mailboxSetNavBadgeCount === 'function') {
+                    mailboxSetNavBadgeCount(unread);
                 }
 
                 const row = document.querySelector(`.eis-mail-item[data-id="${id}"]`);
                 if (row) row.classList.remove('unread');
 
-                mailboxMarkRead(id, myId).catch(e => console.warn('mark read error:', e));
+                mailboxMarkRead(id, myId)
+                    .then(() => {
+                        if (typeof mailboxUpdateNavDot === 'function') mailboxUpdateNavDot();
+                    })
+                    .catch(e => console.warn('mark read error:', e));
             }
 
             document.getElementById('mailLetterSubject').textContent = m.subject || '(без темы)';
@@ -827,6 +830,16 @@
 
         // ---------- Старт ----------
         document.addEventListener('user-ready', () => {
+            const notificationToggle = document.getElementById('mailNavNotificationsToggle');
+            if (notificationToggle && typeof mailboxNotificationsEnabled === 'function') {
+                notificationToggle.checked = mailboxNotificationsEnabled();
+                notificationToggle.addEventListener('change', () => {
+                    if (typeof mailboxSetNotificationsEnabled === 'function') {
+                        mailboxSetNotificationsEnabled(notificationToggle.checked);
+                    }
+                });
+            }
+
             fillRecipients();
             fillComposeFromProfile();
             refreshMailInbox();

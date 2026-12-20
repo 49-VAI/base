@@ -17,6 +17,56 @@ const MAILBOX_RECIPIENTS = [
 	{ value: 'vp',  label: 'Военная комендатура Нижегородской области' }
 ];
 
+// Настройка отображения счётчика рядом с пунктом «Почта».
+// Сохраняется отдельно для каждой учётной записи в текущем браузере.
+const MAILBOX_NAV_NOTIFICATIONS_KEY = 'vai_mail_nav_notifications';
+
+function mailboxGetNotificationsStorageKey() {
+    const userId = window.currentProfile?.id;
+    return `${MAILBOX_NAV_NOTIFICATIONS_KEY}:${userId || 'default'}`;
+}
+
+function mailboxNotificationsEnabled() {
+    try {
+        return localStorage.getItem(mailboxGetNotificationsStorageKey()) !== '0';
+    } catch (e) {
+        return true;
+    }
+}
+
+function mailboxSetNavBadgeCount(unread) {
+    const badge = document.getElementById('navMailBadge')
+                || document.getElementById('navMailDot');
+    if (!badge) return;
+
+    if (!mailboxNotificationsEnabled()) {
+        badge.style.display = 'none';
+        return;
+    }
+
+    if (unread > 0) {
+        badge.textContent = unread > 99 ? '99+' : String(unread);
+        badge.style.display = '';
+    } else {
+        badge.style.display = 'none';
+    }
+}
+
+function mailboxSetNotificationsEnabled(enabled) {
+    const value = Boolean(enabled);
+    try {
+        localStorage.setItem(mailboxGetNotificationsStorageKey(), value ? '1' : '0');
+    } catch (e) {
+        console.warn('[mailbox] не удалось сохранить настройку уведомлений:', e);
+    }
+
+    if (value) {
+        mailboxUpdateNavDot();
+    } else {
+        mailboxSetNavBadgeCount(0);
+    }
+}
+
 // Отдельный клиент — не пересекается с основным supabaseClient
 const mailboxClient = window.supabase.createClient(MAILBOX_URL, MAILBOX_ANON_KEY);
 
@@ -38,19 +88,21 @@ async function mailboxGetUnreadCount() {
 }
 
 async function mailboxUpdateNavDot() {
-    // Поддерживаем оба id — на случай, если nav.html ещё не обновлён в кэше
+    // Поддерживаем оба id — на случай, если nav.html ещё не обновлён в кэше.
     const badge = document.getElementById('navMailBadge')
                 || document.getElementById('navMailDot');
     if (!badge) return;
 
+    // При выключенной настройке не запрашиваем счётчик и гарантированно
+    // скрываем индикатор на любой странице сайта.
+    if (!mailboxNotificationsEnabled()) {
+        badge.style.display = 'none';
+        return;
+    }
+
     try {
         const unread = await mailboxGetUnreadCount();
-        if (unread > 0) {
-            badge.textContent = unread > 99 ? '99+' : String(unread);
-            badge.style.display = '';
-        } else {
-            badge.style.display = 'none';
-        }
+        mailboxSetNavBadgeCount(unread);
     } catch (e) {
         console.warn('[mailbox] nav badge check failed:', e);
         badge.style.display = 'none';
@@ -223,6 +275,9 @@ window.MAILBOX_BUCKET = MAILBOX_BUCKET;
 window.mailboxGetUnreadCount = mailboxGetUnreadCount;
 window.mailboxUpdateNavDot = mailboxUpdateNavDot;
 window.mailboxSubscribeNav = mailboxSubscribeNav;
+window.mailboxNotificationsEnabled = mailboxNotificationsEnabled;
+window.mailboxSetNotificationsEnabled = mailboxSetNotificationsEnabled;
+window.mailboxSetNavBadgeCount = mailboxSetNavBadgeCount;
 
 window.mailboxMarkRead = mailboxMarkRead;
 window.mailboxMarkUnread = mailboxMarkUnread;
